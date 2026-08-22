@@ -1,0 +1,25 @@
+[package]
+name = "wgpui-motion"
+version = "0.1.0"
+edition = "2024"
+authors = ["Tristan Poland (Trident_For_U)"]
+license = "MIT"
+keywords = ["wgpui", "gpui", "animation", "motion", "transitions"]
+description = "A complete motion system for WGPUI: implicit CSS-style transitions, spring physics, keyframe timelines, gesture variants and staggered entrances."
+repository = "https://github.com/TridentForU/WGPUI-Motion"
+readme = "README.md"
+categories = ["gui", "rendering"]
+
+[dependencies]
+log = "0.4"
+# Pinned to the motion-color-visibility branch: exposes Background/TextColor
+# internals for safe (transmute-free) color interpolation.
+wgpui = { package = "gpui-ce", git = "https://github.com/Far-Beyond-Pulsar/WGPUI", rev = "afcb6bf3c73ed5a33077dc8544d7b6db9cb90619" }
+
+[profile.dev]
+split-debuginfo = "unpacked"
+incremental = true
+codegen-units = 16
+
+[profile.dev.package."*"]
+opt-level = 1

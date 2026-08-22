@@ -1,0 +1,492 @@
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use wgpui::{
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, Pixels, Refineable,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window,
+};
+
+use crate::{
+    bridge::{apply_values, changed_channels, decompose},
+    effects::{Delay, Effect, Progress, Springy, TimelineEffect, Tween},
+    gesture as gesture_store,
+    params::Params,
+    transition::Transition,
+    value::{Scalar, Channel, ValueMap},
+};
+
+const MAX_FRAME_DELTA: Duration = Duration::from_millis(100);
+
+type StyleFn = Rc<dyn Fn(&mut StyleRefinement)>;
+
+/// One running effect bound to a timing channel.
+struct Running {
+    channel: Channel,
+    effect: Box<dyn Effect>,
+}
+
+/// Bookkeeping persisted across frames in the element's own state slot.
+struct MotionState {
+    initialized: bool,
+    prev_targets: ValueMap,
+    running: Vec<Running>,
+    /// Last observed animated values — the launch point for retargets.
+    live: ValueMap,
+    /// The `live` snapshot from one frame ago, for velocity estimation.
+    previous_live: ValueMap,
+    frame_delta: Duration,
+    playback: Option<(TimelineEffect, bool)>,
+    last_replay_cond: Option<bool>,
+    last_tick: Instant,
+}
+
+impl MotionState {
+    fn new(now: Instant) -> Self {
+        Self {
+            initialized: false,
+            prev_targets: ValueMap::new(),
+            running: Vec::new(),
+            live: ValueMap::new(),
+            previous_live: ValueMap::new(),
+            frame_delta: Duration::ZERO,
+            playback: None,
+            last_replay_cond: None,
+            last_tick: now,
+        }
+    }
+
+    fn velocity_of(&self, scalar: Scalar) -> f32 {
+        let dt = self.frame_delta.as_secs_f32().max(1. / 240.);
+        match (
+            self.live.get(scalar),
+            self.previous_live.get(scalar),
+        ) {
+            (Some(now_v), Some(prev_v)) if now_v.unit == prev_v.unit => {
+                ((now_v.amount - prev_v.amount) / dt).clamp(-4000., 4000.)
+            }
+            _ => 0.,
+        }
+    }
+
+    fn velocities_for(&self, scalars: &[Scalar]) -> Vec<(Scalar, f32)> {
+        scalars
+            .iter()
+            .map(|s| (*s, self.velocity_of(*s)))
+            .collect()
+    }
+
+    fn spawn(
+        &mut self,
+        channel: Channel,
+        scalars: &[Scalar],
+        target_values: &ValueMap,
+        transition: &Transition,
+    ) {
+        let mut subset = ValueMap::new();
+        for scalar in scalars {
+            if let Some(value) = target_values.get(*scalar) {
+                subset.set(*scalar, value);
+            }
+        }
+        let timing = transition.timing_for(channel);
+        let to_params = Params::from_values(subset);
+
+        let effect: Box<dyn Effect> = match timing.spring {
+            Some(spring) => {
+                let velocities = self.velocities_for(scalars);
+                Box::new(Springy::with_velocities(
+                    &self.live,
+                    to_params,
+                    spring,
+                    &velocities,
+                ))
+            }
+            None => {
+                let tween = Tween::new(
+                    &self.live,
+                    to_params,
+                    timing.duration,
+                    timing.easing.clone(),
+                );
+                if timing.delay > Duration::ZERO {
+                    Box::new(Delay::new(timing.delay, tween))
+                } else {
+                    Box::new(tween)
+                }
+            }
+        };
+
+        self.running.push(Running { channel, effect });
+    }
+}
+
+/// A motion wrapper that animates any WGPUI element.
+///
+/// Created via [`MotionExt::motion`]. Style the wrapper itself as usual —
+/// every numeric change between renders is detected, classified by channel
+/// and handed to an independent effect that carries it to the new value.
+pub struct Motion<E> {
+    id: ElementId,
+    child: Option<E>,
+    style: StyleRefinement,
+    base: Option<StyleFn>,
+    enter: Option<StyleFn>,
+    variants: Vec<(bool, StyleFn)>,
+    hover_overlay: Option<StyleFn>,
+    pressed_overlay: Option<StyleFn>,
+    transition: Option<Transition>,
+    timeline: Option<crate::effects::Timeline>,
+    replay_cond: Option<bool>,
+}
+
+impl<E> Motion<E>
+where
+    E: IntoElement + 'static,
+{
+    /// Wrap `child`, tracking its style under `id`.
+    pub fn new(id: impl Into<ElementId>, child: E) -> Self {
+        Self {
+            id: id.into(),
+            child: Some(child),
+            style: StyleRefinement::default(),
+            base: None,
+            enter: None,
+            variants: Vec::new(),
+            hover_overlay: None,
+            pressed_overlay: None,
+            transition: None,
+            timeline: None,
+            replay_cond: None,
+        }
+    }
+
+    /// A dynamic base layer applied over the wrapper's own styling each frame.
+    pub fn base(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+        self.base = Some(Rc::new(f));
+        self
+    }
+
+    /// The initial style used only for the first frame, letting the element
+    /// animate *into* its real target on mount.
+    pub fn enter(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+        self.enter = Some(Rc::new(f));
+        self
+    }
+
+    /// A conditional variant overlay. Whenever `condition` is true at render
+    /// time, the overlay applies to the target and animates toward; when false,
+    /// the previous look is restored — both automatically.
+    pub fn variant_when(
+        mut self,
+        condition: bool,
+        f: impl Fn(&mut StyleRefinement) + 'static,
+    ) -> Self {
+        self.variants.push((condition, Rc::new(f)));
+        self
+    }
+
+    /// Set the transition specification (timing, easing/springs, channels).
+    pub fn transition(mut self, transition: Transition) -> Self {
+        self.transition = Some(transition);
+        self
+    }
+
+    /// Shorthand: duration of the default ease-out transition.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        let spec = self.transition.get_or_insert_with(Transition::default);
+        spec.primary.duration = duration;
+        self
+    }
+
+    /// Shorthand: easing curve of the default transition.
+    pub fn curve(mut self, curve: impl Into<crate::easing::Easing>) -> Self {
+        let curve = curve.into();
+        let spec = self.transition.get_or_insert_with(Transition::default);
+        spec.primary.easing = curve;
+        self
+    }
+
+    /// Delay before transitions start.
+    pub fn delay(mut self, delay: Duration) -> Self {
+        let spec = self.transition.get_or_insert_with(Transition::default);
+        spec.primary.delay = delay;
+        self
+    }
+
+    /// Attach a keyframe [`Timeline`] that plays once when the element mounts.
+    pub fn timeline(mut self, timeline: crate::effects::Timeline) -> Self {
+        self.timeline = Some(timeline);
+        self
+    }
+
+    /// Restart the attached timeline whenever `condition` flips from false to
+    /// true between renders.
+    pub fn replay_timeline_when(mut self, condition: bool) -> Self {
+        self.replay_cond = Some(condition);
+        self
+    }
+}
+
+impl<E> Motion<E>
+where
+    E: IntoElement + InteractiveElement + 'static,
+{
+    /// Overlay applied while the pointer is down inside the element —
+    /// Framer Motion's `whileTap`.
+    pub fn while_pressed(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+        self.pressed_overlay = Some(Rc::new(f));
+        let press_id = self.id.clone();
+        let release_id = self.id.clone();
+        let release_out_id = self.id.clone();
+        if let Some(child) = self.child.take() {
+            self.child = Some(
+                child
+                    .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                        gesture_store::set_pressed(&press_id, true);
+                        window.refresh();
+                    })
+                    .on_mouse_up(MouseButton::Left, move |_, window, _| {
+                        gesture_store::set_pressed(&release_id, false);
+                        window.refresh();
+                    })
+                    .on_mouse_up_out(MouseButton::Left, move |_, window, _| {
+                        gesture_store::set_pressed(&release_out_id, false);
+                        window.refresh();
+                    }),
+            );
+        }
+        self
+    }
+}
+
+impl<E> Motion<E>
+where
+    E: IntoElement + StatefulInteractiveElement + 'static,
+{
+    /// Overlay applied while hovered — Framer Motion's `whileHover`.
+    pub fn while_hovered(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+        self.hover_overlay = Some(Rc::new(f));
+        let enter_id = self.id.clone();
+        let exit_id = self.id.clone();
+        if let Some(child) = self.child.take() {
+            self.child = Some(child.on_hover(move |hovered, window, _| {
+                if *hovered {
+                    gesture_store::set_hover(&enter_id, true);
+                } else {
+                    gesture_store::set_hover(&exit_id, false);
+                    gesture_store::set_pressed(&exit_id, false);
+                }
+                window.refresh();
+            }));
+        }
+        self
+    }
+}
+
+impl<E> Styled for Motion<E> {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl<E> IntoElement for Motion<E>
+where
+    E: IntoElement + Styled + 'static,
+{
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl<E> Element for Motion<E>
+where
+    E: IntoElement + Styled + 'static,
+{
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        global_id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let now = Instant::now();
+
+        let id = self.id.clone();
+        let own_style = self.style.clone();
+        let base = self.base.clone();
+        let enter = self.enter.clone();
+        let variants = self.variants.clone();
+        let hover_overlay = self.hover_overlay.clone();
+        let pressed_overlay = self.pressed_overlay.clone();
+        let transition = self.transition.clone().unwrap_or_default();
+        let timeline = self.timeline.clone();
+        let replay_cond = self.replay_cond;
+
+        window.with_element_state(global_id.unwrap(), |state, window| {
+            let rem = f32::from(window.rem_size());
+            let mut st = state.unwrap_or_else(|| MotionState::new(now));
+
+            // 1. Resolve this frame's target refinement.
+            let mut target = own_style;
+            if let Some(base) = &base {
+                base(&mut target);
+            }
+            for (condition, overlay) in &variants {
+                if *condition {
+                    overlay(&mut target);
+                }
+            }
+            if let Some(overlay) = &hover_overlay {
+                if gesture_store::get(&id).hover {
+                    overlay(&mut target);
+                }
+            }
+            if let Some(overlay) = &pressed_overlay {
+                if gesture_store::get(&id).pressed {
+                    overlay(&mut target);
+                }
+            }
+
+            // 2. Diff scalar targets and (re)spawn effects per channel.
+            let target_values = decompose(&target, rem);
+
+            if !st.initialized {
+                st.initialized = true;
+
+                let mut entered = target.clone();
+                if let Some(enter) = &enter {
+                    enter(&mut entered);
+                }
+                let initial_values = decompose(&entered, rem);
+
+                let changes = changed_channels(&initial_values, &target_values);
+                for (channel, scalars) in changes {
+                    st.spawn(channel, &scalars, &target_values, &transition);
+                }
+
+                if let Some(timeline) = &timeline {
+                    st.playback = Some((TimelineEffect::new(timeline.clone()), true));
+                }
+            } else {
+                for (channel, scalars) in changed_channels(&st.prev_targets, &target_values) {
+                    st.running.retain(|r| r.channel != channel);
+                    st.spawn(channel, &scalars, &target_values, &transition);
+                }
+            }
+            st.prev_targets = target_values.clone();
+
+            if let Some(cond) = replay_cond {
+                if cond && st.last_replay_cond == Some(false) {
+                    if let Some(timeline) = &timeline {
+                        st.playback = Some((TimelineEffect::new(timeline.clone()), true));
+                    }
+                }
+                st.last_replay_cond = Some(cond);
+            }
+
+            // 3. Advance every effect and compose output over the target.
+            let dt = (now - st.last_tick).min(MAX_FRAME_DELTA);
+            st.last_tick = now;
+            st.frame_delta = dt;
+            st.previous_live = st.live.clone();
+
+            let mut frame_out = ValueMap::new();
+            let mut animating = false;
+            let mut finished = Vec::new();
+            for (index, running) in st.running.iter_mut().enumerate() {
+                if running.effect.tick(dt, &mut frame_out) == Progress::Active {
+                    animating = true;
+                } else {
+                    finished.push(index);
+                }
+            }
+            for index in finished.iter().rev() {
+                st.running.remove(*index);
+            }
+            st.live.extend(&frame_out);
+
+            if let Some((playback, active)) = &mut st.playback {
+                if *active {
+                    if playback.tick(dt, &mut frame_out) == Progress::Active {
+                        animating = true;
+                    } else {
+                        *active = false;
+                    }
+                }
+            }
+
+            // 4. Snap discrete fields to target, then overlay animated values.
+            let mut shown = target;
+            apply_values(&mut shown, &frame_out);
+
+            let mut child = self.child.take().expect("element requested twice");
+            child.style().refine(&shown);
+            let mut element = child.into_any_element();
+            let layout_id = element.request_layout(window, cx);
+
+            if animating || !st.running.is_empty() {
+                window.request_animation_frame();
+            }
+
+            ((layout_id, element), st)
+        })
+    }
+
+    fn prepaint(
+        &mut self,
+        _global_id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        element: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        element.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _global_id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        element: &mut Self::RequestLayoutState,
+        _prepaint_state: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        element.paint(window, cx);
+    }
+}
+
+/// Turn any element into an animated one.
+pub trait MotionExt: IntoElement + 'static {
+    /// Wrap this element with motion tracking under a unique id.
+    ///
+    /// ```ignore
+    /// div().id("btn").motion("btn").duration(200.ms())
+    /// ```
+    fn motion(self, id: impl Into<ElementId>) -> Motion<Self>
+    where
+        Self: Sized,
+    {
+        Motion::new(id, self)
+    }
+}
+
+impl<T: IntoElement + 'static> MotionExt for T {}
