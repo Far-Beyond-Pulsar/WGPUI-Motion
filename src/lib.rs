@@ -64,6 +64,7 @@ mod motion;
 pub mod params;
 pub mod presets;
 mod spring;
+mod ticker;
 mod time;
 mod transition;
 mod value;

@@ -18,7 +18,7 @@ use crate::{
     value::{Scalar, Channel, ValueMap},
 };
 
-const MAX_FRAME_DELTA: Duration = Duration::from_millis(100);
+const MAX_FRAME_DELTA: Duration = Duration::from_millis(33);
 
 type StyleFn = Rc<dyn Fn(StyleRefinement) -> StyleRefinement>;
 
@@ -31,6 +31,9 @@ fn apply_overlay(target: &mut StyleRefinement, overlay: &StyleFn) {
 struct Running {
     channel: Channel,
     effect: Box<dyn Effect>,
+    /// Freshly spawned effects skip their first tick so they never inherit
+    /// the idle gap that preceded their spawn frame.
+    fresh: bool,
 }
 
 /// Bookkeeping persisted across frames in the element's own state slot.
@@ -46,6 +49,9 @@ struct MotionState {
     playback: Option<(TimelineEffect, bool)>,
     last_replay_cond: Option<bool>,
     last_tick: Instant,
+    /// How many active slots this element currently has registered with the
+    /// global ticker.
+    registered: usize,
 }
 
 impl MotionState {
@@ -60,6 +66,7 @@ impl MotionState {
             playback: None,
             last_replay_cond: None,
             last_tick: now,
+            registered: 0,
         }
     }
 
@@ -124,7 +131,11 @@ impl MotionState {
             }
         };
 
-        self.running.push(Running { channel, effect });
+        self.running.push(Running {
+            channel,
+            effect,
+            fresh: true,
+        });
     }
 }
 
@@ -378,6 +389,8 @@ where
         let timeline = self.timeline.clone();
         let replay_cond = self.replay_cond;
 
+        crate::ticker::ensure_started(cx);
+
         window.with_element_state(global_id.unwrap(), |state, window| {
             let rem = f32::from(window.rem_size());
             let mut st = state.unwrap_or_else(|| MotionState::new(now));
@@ -450,6 +463,11 @@ where
             let mut animating = false;
             let mut finished = Vec::new();
             for (index, running) in st.running.iter_mut().enumerate() {
+                if running.fresh {
+                    running.fresh = false;
+                    animating = true;
+                    continue;
+                }
                 if running.effect.tick(dt, &mut frame_out) == Progress::Active {
                     animating = true;
                 } else {
@@ -483,6 +501,14 @@ where
             if animating || !st.running.is_empty() {
                 window.request_animation_frame();
             }
+
+            // Keep the global ticker's view of how much this element is
+            // driving in sync.
+            let active_now = (!st.running.is_empty()
+                || st.playback.as_ref().is_some_and(|(_, active)| *active))
+                as usize;
+            crate::ticker::register(active_now as isize - st.registered as isize);
+            st.registered = active_now;
 
             ((layout_id, element), st)
         })
