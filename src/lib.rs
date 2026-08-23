@@ -56,7 +56,7 @@
 //!         .key(1.0, Params::new().opacity(0.25)))
 //! ```
 
-mod bridge;
+pub mod bridge;
 mod easing;
 mod gesture;
 mod effects;
@@ -78,5 +78,6 @@ pub use spring::Spring;
 pub use time::DurationExt;
 pub use transition::{Timing, Transition};
 pub use value::{
-    Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value, ValueMap,
+    blend_scalar, Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value,
+    ValueMap,
 };

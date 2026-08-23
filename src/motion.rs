@@ -41,14 +41,18 @@ struct MotionState {
     initialized: bool,
     prev_targets: ValueMap,
     running: Vec<Running>,
-    /// Last observed animated values — the launch point for retargets.
-    live: ValueMap,
-    /// The `live` snapshot from one frame ago, for velocity estimation.
-    previous_live: ValueMap,
+    /// The decomposed last *painted* style — the true launch point for any
+    /// new effect, including values that were plain-styled and never animated.
+    displayed_values: ValueMap,
+    /// The displayed snapshot from one frame ago, for velocity estimation.
+    previous_displayed_values: ValueMap,
     frame_delta: Duration,
     playback: Option<(TimelineEffect, bool)>,
     last_replay_cond: Option<bool>,
     last_tick: Instant,
+    /// The view that owns this element — the ticker notifies it to keep
+    /// frames flowing.
+    owner: Option<wgpui::EntityId>,
     /// How many active slots this element currently has registered with the
     /// global ticker.
     registered: usize,
@@ -60,12 +64,13 @@ impl MotionState {
             initialized: false,
             prev_targets: ValueMap::new(),
             running: Vec::new(),
-            live: ValueMap::new(),
-            previous_live: ValueMap::new(),
+            displayed_values: ValueMap::new(),
+            previous_displayed_values: ValueMap::new(),
             frame_delta: Duration::ZERO,
             playback: None,
             last_replay_cond: None,
             last_tick: now,
+            owner: None,
             registered: 0,
         }
     }
@@ -73,8 +78,8 @@ impl MotionState {
     fn velocity_of(&self, scalar: Scalar) -> f32 {
         let dt = self.frame_delta.as_secs_f32().max(1. / 240.);
         match (
-            self.live.get(scalar),
-            self.previous_live.get(scalar),
+            self.displayed_values.get(scalar),
+            self.previous_displayed_values.get(scalar),
         ) {
             (Some(now_v), Some(prev_v)) if now_v.unit == prev_v.unit => {
                 ((now_v.amount - prev_v.amount) / dt).clamp(-4000., 4000.)
@@ -110,7 +115,7 @@ impl MotionState {
             Some(spring) => {
                 let velocities = self.velocities_for(scalars);
                 Box::new(Springy::with_velocities(
-                    &self.live,
+                    &self.displayed_values,
                     to_params,
                     spring,
                     &velocities,
@@ -118,7 +123,7 @@ impl MotionState {
             }
             None => {
                 let tween = Tween::new(
-                    &self.live,
+                    &self.displayed_values,
                     to_params,
                     timing.duration,
                     timing.easing.clone(),
@@ -394,9 +399,18 @@ where
         window.with_element_state(global_id.unwrap(), |state, window| {
             let rem = f32::from(window.rem_size());
             let mut st = state.unwrap_or_else(|| MotionState::new(now));
+            if st.owner.is_none() {
+                st.owner = Some(window.current_view());
+            }
 
             // 1. Resolve this frame's target refinement.
-            let mut target = own_style;
+            //
+            // Start from the child's *current* styling so everything chained
+            // before `.motion(...)` participates in diffing; Motion's own
+            // style, then base/variant/gesture overlays refine on top.
+            let mut child = self.child.take().expect("element requested twice");
+            let mut target = child.style().clone();
+            target.refine(&own_style);
             if let Some(base) = &base {
                 apply_overlay(&mut target, base);
             }
@@ -428,6 +442,10 @@ where
                 }
                 let initial_values = decompose(&entered, rem);
 
+                // Seed the painted-state tracker with the enter pose so any
+                // entrance effects launch from it.
+                st.displayed_values = initial_values.clone();
+
                 let changes = changed_channels(&initial_values, &target_values);
                 for (channel, scalars) in changes {
                     st.spawn(channel, &scalars, &target_values, &transition);
@@ -457,14 +475,17 @@ where
             let dt = (now - st.last_tick).min(MAX_FRAME_DELTA);
             st.last_tick = now;
             st.frame_delta = dt;
-            st.previous_live = st.live.clone();
+            st.previous_displayed_values = st.displayed_values.clone();
 
             let mut frame_out = ValueMap::new();
             let mut animating = false;
             let mut finished = Vec::new();
             for (index, running) in st.running.iter_mut().enumerate() {
                 if running.fresh {
+                    // Emit the effect's starting pose on its spawn frame so
+                    // the first painted frame is the *from* state.
                     running.fresh = false;
+                    running.effect.tick(Duration::ZERO, &mut frame_out);
                     animating = true;
                     continue;
                 }
@@ -477,7 +498,6 @@ where
             for index in finished.iter().rev() {
                 st.running.remove(*index);
             }
-            st.live.extend(&frame_out);
 
             if let Some((playback, active)) = &mut st.playback {
                 if *active {
@@ -493,7 +513,21 @@ where
             let mut shown = target;
             apply_values(&mut shown, &frame_out);
 
-            let mut child = self.child.take().expect("element requested twice");
+            if std::env::var("WGPUI_MOTION_DEBUG").is_ok()
+                && !frame_out.is_empty()
+                && let Some((scalar, value)) = frame_out.iter().next()
+            {
+                eprintln!(
+                    "[motion-probe] id={:?} scalar={scalar:?} amount={:.4} running={}",
+                    self.id,
+                    value.amount,
+                    st.running.len()
+                );
+            }
+            // Track the true painted state; this is where future effects
+            // launch from, so plain-styled properties animate correctly too.
+            st.displayed_values = decompose(&shown, rem);
+
             child.style().refine(&shown);
             let mut element = child.into_any_element();
             let layout_id = element.request_layout(window, cx);
@@ -507,7 +541,9 @@ where
             let active_now = (!st.running.is_empty()
                 || st.playback.as_ref().is_some_and(|(_, active)| *active))
                 as usize;
-            crate::ticker::register(active_now as isize - st.registered as isize);
+            if let Some(owner) = st.owner {
+                crate::ticker::register(owner, active_now as isize - st.registered as isize);
+            }
             st.registered = active_now;
 
             ((layout_id, element), st)

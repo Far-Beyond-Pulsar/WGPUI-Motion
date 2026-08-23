@@ -22,7 +22,8 @@ pub use crate::{
     spring::Spring,
     time::DurationExt,
     transition::{Timing, Transition},
-    Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value, ValueMap,
+    blend_scalar, Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value,
+    ValueMap,
 };
 
 pub use std::time::Duration;

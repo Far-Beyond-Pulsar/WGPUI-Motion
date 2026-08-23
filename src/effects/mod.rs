@@ -62,17 +62,15 @@ impl Delay {
 
 impl Effect for Delay {
     fn tick(&mut self, dt: Duration, out: &mut ValueMap) -> Progress {
-        if self.remaining > Duration::ZERO {
+        if !self.remaining.is_zero() {
             let used = self.remaining.min(dt);
             self.remaining -= used;
             let rest = dt - used;
-            if rest.is_zero() {
-                return Progress::Active;
-            }
-            self.inner.tick(rest, out)
-        } else {
-            self.inner.tick(dt, out)
+            // Even when the delay consumed the whole tick, the inner effect
+            // must emit its starting pose so callers never see a bare target.
+            return self.inner.tick(rest, out);
         }
+        self.inner.tick(dt, out)
     }
 
     fn reset(&mut self) {
@@ -222,12 +220,15 @@ mod tests {
             100.ms(),
             Counting {
                 ticks: 0,
-                done_after: 1,
+                done_after: 4,
             },
         );
+        // 50ms bites: each frame consumes delay then passes whatever remains
+        // (zero on boundary frames) to the inner effect.
         assert_eq!(e.tick(50.ms(), &mut out), Progress::Active);
         assert_eq!(e.tick(50.ms(), &mut out), Progress::Active);
-        assert_eq!(e.tick(1.ms(), &mut out), Progress::Done);
+        assert_eq!(e.tick(50.ms(), &mut out), Progress::Active);
+        assert_eq!(e.tick(50.ms(), &mut out), Progress::Done);
     }
 
     #[test]

@@ -55,6 +55,21 @@ impl Timing {
         self.delay = delay;
         self
     }
+
+    /// The configured duration (spring presets report their settle bound).
+    pub fn duration(&self) -> Duration {
+        self.duration
+    }
+
+    /// The configured spring, if any.
+    pub fn spring(&self) -> Option<Spring> {
+        self.spring
+    }
+
+    /// The delay before the effect starts.
+    pub fn delay(&self) -> Duration {
+        self.delay
+    }
 }
 
 impl From<Duration> for Timing {
@@ -197,8 +212,8 @@ impl Transition {
         self.channel(Channel::Effects, timing)
     }
 
-    /// Resolve the effective timing for a channel.
-    pub(crate) fn timing_for(&self, channel: Channel) -> &Timing {
+    /// Resolve the effective timing for a channel (primary or override).
+    pub fn timing_for(&self, channel: Channel) -> &Timing {
         self.overrides
             .iter()
             .find(|(c, _)| *c == channel)

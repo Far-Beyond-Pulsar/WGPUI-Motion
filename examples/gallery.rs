@@ -34,6 +34,7 @@ const CARD_SHADOW: BoxShadow = BoxShadow {
 struct Gallery {
     panel_open: bool,
     chips_expanded: bool,
+    demo_started: bool,
 }
 
 impl Default for Gallery {
@@ -41,12 +42,32 @@ impl Default for Gallery {
         Self {
             panel_open: true,
             chips_expanded: false,
+            demo_started: false,
         }
     }
 }
 
 impl Render for Gallery {
     fn render(&mut self, _window: &mut Window, cx: &mut wgpui::Context<Self>) -> impl IntoElement {
+        // Self-driving demo mode: WGPUI_MOTION_AUTO_DEMO=1 toggles the easing
+        // strip automatically so the tween pipeline can be observed (and
+        // probed via WGPUI_MOTION_DEBUG) without user input.
+        if std::env::var("WGPUI_MOTION_AUTO_DEMO").is_ok() && !self.demo_started {
+            self.demo_started = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1400))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.chips_expanded = !this.chips_expanded;
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
+
         let open = self.panel_open;
         let expanded = self.chips_expanded;
 

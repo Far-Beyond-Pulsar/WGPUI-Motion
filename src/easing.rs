@@ -356,9 +356,9 @@ fn raw_circ_out(t: f32) -> f32 {
 }
 fn raw_circ_in_out(t: f32) -> f32 {
     if t < 0.5 {
-        (1. - (2. * t).powi(2)).sqrt() / 2.
+        (1. - (1. - 4. * t * t).sqrt()) / 2.
     } else {
-        ((2. * t - 2.).powi(2) - 1.).sqrt() / 2. + 0.5
+        ((1. - (-2. * t + 2.).powi(2)).sqrt() + 1.) / 2.
     }
 }
 const BACK_C1: f32 = 1.70158;

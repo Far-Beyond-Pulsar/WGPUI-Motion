@@ -130,6 +130,10 @@ impl Timelines {
                         .rounded_lg()
                         .bg(ACCENT_DIM)
                         .text_sm()
+                        // Enter overlays animate toward the *target* values;
+                        // scalars the base never sets (opacity here) would be
+                        // treated as removals, so state them explicitly.
+                        .opacity(1.)
                         .motion("pop")
                         .enter(|s| s.opacity(0.).blur(6.))
                         .timeline(presets::pop_in(Duration::from_millis(500)))

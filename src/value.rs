@@ -179,7 +179,9 @@ impl Scalar {
             | Scalar::Gap(_)
             | Scalar::BorderWidth(_) => Channel::Spacing,
             Scalar::Color(ColorSlot::Border, _) => Channel::Border,
-            Scalar::Color(_, _) => Channel::Fill,
+            Scalar::Color(ColorSlot::Background, _) => Channel::Fill,
+            Scalar::Color(ColorSlot::Text | ColorSlot::TextBackground, _) => Channel::Text,
+            Scalar::Color(ColorSlot::Shadow, _) => Channel::Effects,
             Scalar::FontSize | Scalar::FontWeight | Scalar::LineHeight | Scalar::LetterSpacing => {
                 Channel::Text
             }
@@ -294,7 +296,6 @@ pub fn blend_scalar(scalar: Scalar, from: Value, to: Value, t: f32) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::params::{LayoutParams, VisualParams};
 
     #[allow(unused_imports)]
     use crate::value::{Axis, ColorChannel, ColorSlot, Corner, Edge};
