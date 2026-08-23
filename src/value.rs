@@ -294,6 +294,10 @@ pub fn blend_scalar(scalar: Scalar, from: Value, to: Value, t: f32) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::params::{LayoutParams, VisualParams};
+
+    #[allow(unused_imports)]
+    use crate::value::{Axis, ColorChannel, ColorSlot, Corner, Edge};
 
     #[test]
     fn map_set_is_upsert() {
@@ -321,8 +325,8 @@ mod tests {
     fn unit_mismatch_flips_at_half() {
         let px = Value::px(100.);
         let frac = Value::fraction(0.5);
-        let early = blend_scalar(Scalar::Width(Axis::Horizontal), px, frac, 0.25);
-        let late = blend_scalar(Scalar::Width(Axis::Horizontal), px, frac, 0.75);
+        let early = blend_scalar(Scalar::Size(Axis::Horizontal), px, frac, 0.25);
+        let late = blend_scalar(Scalar::Size(Axis::Horizontal), px, frac, 0.75);
         assert_eq!(early, px);
         assert_eq!(late, frac);
     }

@@ -487,7 +487,7 @@ mod tests {
     fn back_curves_overshoot_then_settle() {
         let peak = (0..=100)
             .map(|i| i as f32 / 100.)
-            .map(back_out)
+            .map(raw_back_out)
             .fold(0.0_f32, f32::max);
         assert!(peak > 1.0);
         assert_eq!(raw_back_out(1.), 1.);

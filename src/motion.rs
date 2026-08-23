@@ -5,7 +5,7 @@ use std::{
 
 use wgpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, MouseButton, Pixels, Refineable,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable,
     StatefulInteractiveElement, StyleRefinement, Styled, Window,
 };
 
@@ -20,7 +20,12 @@ use crate::{
 
 const MAX_FRAME_DELTA: Duration = Duration::from_millis(100);
 
-type StyleFn = Rc<dyn Fn(&mut StyleRefinement)>;
+type StyleFn = Rc<dyn Fn(StyleRefinement) -> StyleRefinement>;
+
+fn apply_overlay(target: &mut StyleRefinement, overlay: &StyleFn) {
+    let patch = (overlay)(StyleRefinement::default());
+    target.refine(&patch);
+}
 
 /// One running effect bound to a timing channel.
 struct Running {
@@ -164,14 +169,14 @@ where
     }
 
     /// A dynamic base layer applied over the wrapper's own styling each frame.
-    pub fn base(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+    pub fn base(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
         self.base = Some(Rc::new(f));
         self
     }
 
     /// The initial style used only for the first frame, letting the element
     /// animate *into* its real target on mount.
-    pub fn enter(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+    pub fn enter(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
         self.enter = Some(Rc::new(f));
         self
     }
@@ -182,7 +187,7 @@ where
     pub fn variant_when(
         mut self,
         condition: bool,
-        f: impl Fn(&mut StyleRefinement) + 'static,
+        f: impl Fn(StyleRefinement) -> StyleRefinement + 'static,
     ) -> Self {
         self.variants.push((condition, Rc::new(f)));
         self
@@ -232,11 +237,46 @@ where
 
 impl<E> Motion<E>
 where
+    E: IntoElement + ParentElement + 'static,
+{
+    /// Add a child element, forwarding into the wrapped element.
+    ///
+    /// Lets content be declared after the `.motion(...)` wrap:
+    ///
+    /// ```ignore
+    /// div().id("btn").motion("btn").duration(150.ms())
+    ///     .child("Save")
+    /// ```
+    pub fn child(mut self, child: impl IntoElement) -> Self {
+        if let Some(inner) = self.child.take() {
+            self.child = Some(inner.child(child.into_any_element()));
+        }
+        self
+    }
+
+    /// Add multiple child elements.
+    pub fn children(
+        mut self,
+        children: impl IntoIterator<Item = impl IntoElement>,
+    ) -> Self {
+        if let Some(inner) = self.child.take() {
+            let any = children
+                .into_iter()
+                .map(IntoElement::into_any_element)
+                .collect::<Vec<_>>();
+            self.child = Some(inner.children(any));
+        }
+        self
+    }
+}
+
+impl<E> Motion<E>
+where
     E: IntoElement + InteractiveElement + 'static,
 {
     /// Overlay applied while the pointer is down inside the element —
     /// Framer Motion's `whileTap`.
-    pub fn while_pressed(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+    pub fn while_pressed(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
         self.pressed_overlay = Some(Rc::new(f));
         let press_id = self.id.clone();
         let release_id = self.id.clone();
@@ -267,7 +307,7 @@ where
     E: IntoElement + StatefulInteractiveElement + 'static,
 {
     /// Overlay applied while hovered — Framer Motion's `whileHover`.
-    pub fn while_hovered(mut self, f: impl Fn(&mut StyleRefinement) + 'static) -> Self {
+    pub fn while_hovered(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
         self.hover_overlay = Some(Rc::new(f));
         let enter_id = self.id.clone();
         let exit_id = self.id.clone();
@@ -345,21 +385,21 @@ where
             // 1. Resolve this frame's target refinement.
             let mut target = own_style;
             if let Some(base) = &base {
-                base(&mut target);
+                apply_overlay(&mut target, base);
             }
             for (condition, overlay) in &variants {
                 if *condition {
-                    overlay(&mut target);
+                    apply_overlay(&mut target, overlay);
                 }
             }
             if let Some(overlay) = &hover_overlay {
                 if gesture_store::get(&id).hover {
-                    overlay(&mut target);
+                    apply_overlay(&mut target, overlay);
                 }
             }
             if let Some(overlay) = &pressed_overlay {
                 if gesture_store::get(&id).pressed {
-                    overlay(&mut target);
+                    apply_overlay(&mut target, overlay);
                 }
             }
 
@@ -371,7 +411,7 @@ where
 
                 let mut entered = target.clone();
                 if let Some(enter) = &enter {
-                    enter(&mut entered);
+                    apply_overlay(&mut entered, enter);
                 }
                 let initial_values = decompose(&entered, rem);
 

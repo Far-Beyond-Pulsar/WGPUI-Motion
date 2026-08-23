@@ -124,6 +124,11 @@ impl Transition {
         self
     }
 
+    /// Alias of [`Transition::easing`], reading like CSS `animation-timing-function`.
+    pub fn curve(self, curve: impl Into<Easing>) -> Self {
+        self.easing(curve)
+    }
+
     /// Delay the start of the transition.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.primary.delay = delay;

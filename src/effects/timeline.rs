@@ -195,12 +195,14 @@ impl Effect for TimelineEffect {
 
 #[cfg(test)]
 mod tests {
+    use crate::params::VisualParams;
     use super::*;
     use crate::{params::Params, time::DurationExt, value::Scalar};
 
     #[test]
     fn samples_between_keys_and_holds_end() {
         let tl = Timeline::new(100.ms())
+            .curve(crate::easing::linear())
             .key(0.0, Params::new().opacity(0.))
             .key(1.0, Params::new().opacity(1.));
 
@@ -216,6 +218,7 @@ mod tests {
     #[test]
     fn infinite_timelines_wrap() {
         let tl = Timeline::new(100.ms())
+            .curve(crate::easing::linear())
             .looping()
             .key(0.0, Params::new().opacity(0.))
             .key(1.0, Params::new().opacity(1.));
@@ -230,6 +233,7 @@ mod tests {
     #[test]
     fn alternate_reverses_direction() {
         let tl = Timeline::new(100.ms())
+            .curve(crate::easing::linear())
             .alternate_looping()
             .key(0.0, Params::new().opacity(0.))
             .key(1.0, Params::new().opacity(1.));
@@ -241,3 +245,4 @@ mod tests {
         assert!((v - 0.75).abs() < 1e-4, "reverse leg should read 0.75, got {v}");
     }
 }
+

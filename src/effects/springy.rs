@@ -138,6 +138,7 @@ impl Effect for Springy {
 
 #[cfg(test)]
 mod tests {
+    use crate::params::{LayoutParams, VisualParams};
     use super::*;
     use crate::{params::Params, time::DurationExt, value::Axis};
 

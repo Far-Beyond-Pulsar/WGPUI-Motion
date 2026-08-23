@@ -71,6 +71,7 @@ impl Effect for Tween {
 
 #[cfg(test)]
 mod tests {
+    use crate::params::{LayoutParams, VisualParams};
     use super::*;
     use crate::{params::Params, time::DurationExt, value::{Axis, Scalar}};
 

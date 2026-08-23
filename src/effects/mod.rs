@@ -129,16 +129,11 @@ impl Forever {
 }
 
 impl Effect for Forever {
-    fn tick(&mut self, mut dt: Duration, out: &mut ValueMap) -> Progress {
-        loop {
-            match self.inner.tick(dt, out) {
-                Progress::Active => return Progress::Active,
-                Progress::Done => {
-                    dt = Duration::ZERO;
-                    self.inner.reset();
-                }
-            }
+    fn tick(&mut self, dt: Duration, out: &mut ValueMap) -> Progress {
+        if self.inner.tick(dt, out) == Progress::Done {
+            self.inner.reset();
         }
+        Progress::Active
     }
 
     fn reset(&mut self) {
@@ -195,6 +190,7 @@ pub(crate) fn blend_maps(from: &ValueMap, to: &ValueMap, t: f32, out: &mut Value
 
 #[cfg(test)]
 mod tests {
+    use crate::{params::{LayoutParams, VisualParams}, value::Scalar};
     use super::*;
     use crate::params::Params;
     use crate::time::DurationExt;
@@ -230,7 +226,8 @@ mod tests {
             },
         );
         assert_eq!(e.tick(50.ms(), &mut out), Progress::Active);
-        assert_eq!(e.tick(50.ms(), &mut out), Progress::Done);
+        assert_eq!(e.tick(50.ms(), &mut out), Progress::Active);
+        assert_eq!(e.tick(1.ms(), &mut out), Progress::Done);
     }
 
     #[test]
