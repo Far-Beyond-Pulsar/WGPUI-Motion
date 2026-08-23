@@ -50,22 +50,18 @@ pub(crate) fn ensure_started(cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             if snapshot().is_empty() {
-                cx.background_executor()
-                    .timer(IDLE_POLL_INTERVAL)
-                    .await;
+                cx.background_executor().timer(IDLE_POLL_INTERVAL).await;
                 continue;
             }
 
-            cx.background_executor()
-                .timer(ACTIVE_FRAME_INTERVAL)
-                .await;
+            cx.background_executor().timer(ACTIVE_FRAME_INTERVAL).await;
 
             let owners = snapshot();
             if owners.is_empty() {
                 continue;
             }
 
-            let _ = cx.update(|app| {
+            cx.update(|app| {
                 for owner in owners {
                     app.notify(owner);
                 }

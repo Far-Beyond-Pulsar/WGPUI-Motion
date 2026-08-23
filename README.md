@@ -1,6 +1,6 @@
 # WGPUI-Motion
 
-**A complete motion system for [WGPUI](https://github.com/Far-Beyond-Pulsar/WGPUI)** — implicit CSS-style transitions, physical springs, keyframe timelines and gesture variants, rebuilt from first principles as a modular *effects architecture*.
+**A complete motion system for [WGPUI](https://github.com/Far-Beyond-Pulsar/WGPUI)** — implicit CSS-style transitions, physical springs, keyframe timelines, gesture variants and exit animations, rebuilt from first principles as a modular *effects architecture*.
 
 ```rust
 use wgpui_motion::prelude::*;
@@ -37,11 +37,11 @@ You never say "animate this". You style elements differently as state changes, a
 div().id("card")
     .motion("card")
     .duration(180.ms())                    // shorthand: default ease-out
-    .when(selected, |s| s.bg(SELECTED_BG)) // FluentBuilder still works pre-wrap
+    .when(selected, |m| m.variant_when(true, |s| s.bg(SELECTED_BG)))
     .variant_when(dragging, |s| s.opacity(0.7))
 ```
 
-Every numeric difference between last frame's target and this frame's target becomes an effect. Interruptions are free: a retargeting tween restarts **from the current displayed value**, exactly like CSS.
+Every numeric difference between last frame's target and this frame's target becomes an effect. Interruptions are free: a retargeting tween restarts **from the current displayed value**, exactly like CSS. `.when` / `.unless` are FluentBuilder-style build-time conditionals on the wrapper itself; `.variant_when` overlays animate in *and* out automatically.
 
 ### 2 · Springs, not durations
 
@@ -49,7 +49,7 @@ Every numeric difference between last frame's target and this frame's target bec
 .transition(Transition::spring(Spring::bouncy()))
 ```
 
-Springs are integrated per-scalar with real velocity state. Interrupt one mid-flight and momentum carries into the new target (velocity is preserved via finite-difference estimation across frames). Presets:
+Springs are integrated per-scalar with real velocity state (fixed substeps ≤ 1/240 s). Interrupt one mid-flight and momentum carries into the new target — velocity is estimated by finite differences across frames and handed to the fresh spring. Presets:
 
 | Preset | k / c | Feel |
 |---|---|---|
@@ -60,7 +60,7 @@ Springs are integrated per-scalar with real velocity state. Interrupt one mid-fl
 | `Spring::STIFF` | 420 / 32 | near-critical, press feedback |
 | `Spring::RUBBER` | 140 / 11 | slow and rubbery |
 
-Or derive from physics: `Spring::damping_ratio(0.8, 260.)`.
+Or derive from physics: `Spring::damping_ratio(0.8, 260.)`, or full control with `Spring::mass_spring(mass, ratio, stiffness)`.
 
 ### 3 · Gestures & variants (Framer-Motion style)
 
@@ -88,6 +88,26 @@ Timeline::new(900.ms())
 
 Attach with `.timeline(...)` (plays on mount), replay on demand with `.replay_timeline_when(condition)` — it fires on every `false → true` edge.
 
+## Exit animations (AnimatePresence-style)
+
+Keep an element mounted while it animates out; remove it from your model when motion settles:
+
+```rust
+div().id(("toast", i)).motion(("toast-motion", i))
+    .exit_when(leaving, |s| s.opacity(0.).h(px(0.)).mt(px(-4.)))
+    .on_exit_complete(cx.listener(move |this, _: &(), window, cx| {
+        this.toasts.remove(i);          // removal happens HERE
+        cx.notify();
+    }))
+```
+
+- `.exiting(cond)` marks an element as leaving; every style diff toward your collapsed pose animates exactly like any other transition.
+- `.exit_when(cond, pose)` is sugar for `.exiting(cond)` + a matching variant overlay.
+- `.on_exit_complete(cb)` fires **once** per arming after all effects settle. It is deferred to the end of the effect cycle, so mutating state and calling `cx.notify()` inside is safe. Flip the condition back before settling to cancel.
+- `.on_settle(cb)` fires on *every* non-zero → zero animation transition, exits or not.
+- Callbacks are listener-shaped (`Fn(&(), &mut Window, &mut App)`), so `cx.listener(...)` closures drop straight in.
+- Exit presets ship alongside entrances: `fade_out`, `pop_out`, `slide_out_up/down/left/right`.
+
 ## Sub-field targeting, web-style
 
 Multi-number properties expose their sub-fields individually — animate just the alpha of a background like you'd animate `background-color`'s alpha on the web:
@@ -98,7 +118,9 @@ Params::new()
     .width_px(220.)            // one axis of size
     .radius_top_left(24.)      // ONE corner
     .margin_bottom(-16.)       // ONE edge
-    .shadow_blur(30.)          // one field of box-shadow
+    .shadow_blur(30.)          // one field of box_shadow[0]
+    .shadow_at(1, |s| s.blur(24.).alpha(0.4))   // SECOND shadow
+    .stop_at(1, |s| s.hue(0.9).position(0.8))   // ONE gradient stop + offset
     .bg_alpha(0.4)             // ONE channel of HSLA
     .bg_hue(0.9)               // hue wraps along the shortest arc
 ```
@@ -106,6 +128,50 @@ Params::new()
 The full surface is split one family per module behind extension traits (`LayoutParams`, `SpacingParams`, `RadiusParams`, `ColorParams`, `ShadowParams`, `VisualParams`, `TextParams`). Downstream crates add their own families by writing scalars through `Params::raw(scalar, amount)`.
 
 **Capability warnings**: applying a param whose target isn't wired up in this build (currently only `ScrollbarWidth`, `LineHeight`) logs a one-time warning instead of silently doing nothing.
+
+### Multi-shadow addressing
+
+Every shadow in the list has its own address. Shadows beyond the base style's list materialize on demand — seeded transparent when none exist, duplicated from the last existing one otherwise — so layered glows can grow from nothing:
+
+```rust
+// Base carries one crisp shadow; layer an animated glow behind it.
+.shadow(vec![crisp_shadow])
+.shadow_at(1, |s| s.color(0.56, 0.72, 0.60, 0.0).blur(0.))
+// ...then retarget anywhere (hover, variant, timeline):
+.shadow_at(1, |s| s.alpha(0.55).blur(48.))
+```
+
+### Gradient-aware interpolation
+
+Gradients decompose fully: per-stop colors, stop positions and the linear-gradient angle are independent animation targets:
+
+```rust
+.stop_at(1, |s| s.position(pct))       // slide a stop along the line
+.stop_at(0, |s| s.hue(h))              // shortest-arc hue per stop
+Params::new().raw(Scalar::GradientAngle, degrees)   // rotate the gradient
+```
+
+Animating the flat `bg_*` channels keeps its documented convergence behavior — every stop drifts toward the animated tint together. Text gradients expose the same per-stop control through `.text_stop_at(...)`.
+
+## Design tokens
+
+Named motion feels, shared across an app like color tokens. Each token expands to a spring expressed through damping ratios, so the *character* is legible at a glance (`1.0` = critically damped, `< 1.0` = overshoots):
+
+| Token | Character | Use for |
+|---|---|---|
+| `SpatialFast` | critical, very quick | press feedback, toggles, chips |
+| `SpatialNormal` | slight yield | cards and panels moving between positions |
+| `SpatialSlow` | slower, visible settle | large surfaces, dramatic repositions |
+| `EffectsFast` | near-instant | hover fades, pressed opacity |
+| `EffectsNormal` | default effect feel | color shifts, shadow blooms, radii |
+| `EffectsSlow` | slow drift | ambient/background state changes |
+| `Expressive` | playful overshoot | badges popping, celebrations |
+
+```rust
+.transition(Transition::token(MotionToken::SpatialNormal))
+// Anywhere a Spring fits:
+.transition(Transition::spring(Spring::token(MotionToken::Expressive)))
+```
 
 ## Timing channels
 
@@ -117,9 +183,9 @@ Timing follows CSS intuition — group properties move together unless you overr
 | `Layout` | size, min/max, aspect ratio, flex factors |
 | `Spacing` | margin, padding, gap, border widths |
 | `Border` | border color |
-| `Fill` | background color channels |
-| `Text` | font size/weight, letter spacing, text colors |
-| `Effects` | opacity, corner radii, shadows, blurs |
+| `Fill` | background colors, gradient stops/positions/angles |
+| `Text` | font size/weight, letter spacing, text colors, text-gradient stops |
+| `Effects` | opacity, corner radii, shadows (all of them), blurs |
 
 ```rust
 Transition::new(140.ms())        // everything else
@@ -148,21 +214,22 @@ They're pure: `tick(dt, out)` writes numbers, touches no UI. That's why the test
 
 ## Frame driving, honestly explained
 
-Motion advances effects during element layout. Because retained rendering may repaint without re-entering layout, a **global ticker** guarantees continuation: it wakes windows at ~120 Hz *while any effect is alive* and drops to a cheap idle poll (~31 Hz atomic check, zero refreshes) when nothing animates. `request_animation_frame` is also requested opportunistically.
+Motion advances effects during element layout. Because retained rendering may repaint without re-entering layout, a **global ticker** guarantees continuation: it wakes **only the views that own animating elements** at ~120 Hz while any effect is alive (via `App::notify`, GPUI's own view-invalidation path — no whole-window refreshes), and drops to a cheap idle poll (~31 Hz atomic check, zero refreshes) when nothing animates. `request_animation_frame` is also requested opportunistically. Frame deltas are clamped to 33 ms so a hidden tab can't produce garbage frames.
 
-Trade-off note: ticks currently refresh whole windows rather than individual views — WGPUI's retained layers absorb most of that cost for static subtrees. View-scoped invalidation is on the roadmap.
+Timing uses [`web-time`](https://docs.rs/web-time), so the engine is WASM-ready; only platform event-loop differences remain.
 
 ## Semantics you can rely on
 
-These behaviors are pinned by the regression suite (`tests/regression_suite.rs`):
+These behaviors are pinned by the regression suite (`tests/regression_suite.rs`) and the capability suite (`tests/roadmap_capabilities.rs`):
 
 - **Interruptions start from displayed values** — tweens restart full-duration from where you see them; springs additionally keep velocity.
-- **Hue blends take the shortest arc** around the wheel; achromatic colors don't spin randomly.
+- **Hue blends take the shortest arc** around the wheel — including per-stop gradient hues; achromatic colors don't spin randomly.
 - **Cross-unit changes flip discretely** at the midpoint (px ↔ fraction), matching CSS discrete transitions.
 - **Delay boundary**: the frame that consumes the last of a delay reports `Active`; progress begins next tick.
 - **Finite timelines hold their final pose** after finishing; infinite ones wrap; alternate modes reverse on odd iterations.
-- **Gradient convergence**: animating a gradient's color channels converges all stops toward the animated tint.
-- **Shadows address the primary shadow** (`box_shadow[0]`) — give elements a base shadow if you intend to animate glow.
+- **Gradient convergence**: animating legacy `bg_*` channels converges all stops toward the animated tint — while per-stop targets animate their stop alone.
+- **Shadows are addressed by index**; animating an undeclared index materializes it (transparent seed / duplicate-last).
+- **Exit callbacks fire once per arming**, only after settling; flipping back before settling cancels them.
 - **Replay edges require a false sample first** — holding `true` won't refire.
 - **Removals snap**: scalars that disappear from the target (e.g. length → auto) change discretely, like CSS.
 
@@ -170,26 +237,54 @@ These behaviors are pinned by the regression suite (`tests/regression_suite.rs`)
 
 | Function | Kind | Notes |
 |---|---|---|
-| `fade_in(d)` | entrance | opacity only |
-| `pop_in(d)` | entrance | fade + de-blur on `back_out` |
+| `fade_in(d)` / `fade_out(d)` | enter / exit | opacity only |
+| `pop_in(d)` / `pop_out(d)` | enter / exit | fade + blur on back curves |
 | `slide_up/down/left/right(d)` | entrance | margin-based, expo-out |
+| `slide_out_up/down/left/right(d)` | exit | margin-based, expo-in |
 | `shake(d)` | feedback | horizontal jitter; pair with `.replay_timeline_when` |
 | `pulse(min, max, period)` | ambient | breathing opacity |
 | `glow_pulse(a₀, a₁, b₀, b₁, period)` | ambient | shadow alpha/blur ping-pong |
 | `stagger(i, step)` | helper | per-index delay |
+| `play(t)` / `loop_forever(t)` / `play_times(n, t)` | hosts | timelines as plain effects |
 
 ## Examples
 
+Fifteen focused examples — every one is a small, complete application:
+
+| Example | Showcases |
+|---|---|
+| `gallery` | The four mental models in one tour: implicit transitions, spring gestures, channel timing, easing zoo |
+| `shell` | App shell: collapsible sidebar, staggered nav entrances, error shake |
+| `timelines` | Loaders, breathing glow, pop-in with click-to-replay |
+| `buttons` | Button zoo: variants, toggle chips, loading button, hold-to-confirm |
+| `modals` | Dialog entrance/exit with scrim fade — full AnimatePresence lifecycle |
+| `toasts` | Stacked notifications: auto-dismiss countdown bars, exit collapse |
+| `lists` | Dynamic list: add/remove with enter/exit animations, springy reordering |
+| `inputs` | Form micro-interactions: focus bloom, error shake, submit success morph |
+| `navigation` | Sliding tab indicator chasing selection, segmented control, breadcrumbs |
+| `charts` | Bar chart with springy data updates and staggered draw-in |
+| `loaders` | Loader collection: typing dots, indeterminate bar, skeleton pulse, overshooting progress |
+| `cards` | Hover lift + layered glow, expandable card, selectable grid |
+| `physics_lab` | Springs side by side: velocity carry under rapid retargets, mass effects |
+| `theme_switch` | Whole-palette light/dark cross-fade via implicit color transitions |
+| `dashboard` | Composite mini-app: everything above working together |
+
+Run any of them:
+
 ```bash
-cargo run --example gallery     # implicit transitions, springs, channels, curves
-cargo run --example shell       # sidebar collapse, staggered nav, error shake
-cargo run --example timelines   # loaders, glow, pop-in replay
+cargo run --example gallery
+cargo run --example modals
+# ...and so on
 ```
+
+The gallery also supports `WGPUI_MOTION_AUTO_DEMO=1` (self-driving toggles for screenshots/tests) and `WGPUI_MOTION_DEBUG=1` (per-frame value probe on stderr).
 
 ## Testing
 
-- Inline unit tests cover the numeric core (blending, springs, curves, combinators).
-- `tests/` adds black-box integration suites, including **`regression_suite.rs`** which permanently encodes every bug found during development — the `Forever` hang, the "all springs feel identical" trap, the default-curve-isn't-linear discovery, delay-boundary semantics, hue wrapping, and more. If you touch the engine, that file is the contract.
+- Inline unit tests cover the numeric core (blending, springs, curves, combinators, exit-lifecycle state machine, design tokens).
+- `tests/` adds black-box integration suites:
+  - **`regression_suite.rs`** permanently encodes every bug found during development — the `Forever` hang, the "all springs feel identical" trap, the default-curve-isn't-linear discovery, delay-boundary semantics, hue wrapping, and more. If you touch the engine, that file is the contract.
+  - **`roadmap_capabilities.rs`** pins the newer capabilities: multi-shadow addressing and growth semantics, per-stop gradient decomposition/writing, angle animation, text-gradient stops, token expansion, mass springs, exit presets.
 
 Run everything:
 
@@ -199,12 +294,20 @@ cargo test
 
 ## Roadmap
 
-- View-scoped invalidation (notify owning view instead of refreshing windows)
-- Exit animations (deferred removal, AnimatePresence-style)
-- Multi-shadow addressing (`box_shadow[n]`)
-- Gradient-aware color interpolation (per-stop offsets)
-- `spring(MassSpring)` presets from design tokens
-- WASM parity checks (timers via `web-time`)
+Delivered since the first release:
+
+- ✅ View-scoped invalidation — the ticker notifies owning views, not whole windows
+- ✅ Exit animations (AnimatePresence-style deferred removal)
+- ✅ Multi-shadow addressing (`box_shadow[n]`)
+- ✅ Gradient-aware interpolation (per-stop colors, positions, angles)
+- ✅ Design-token spring presets (`MotionToken`)
+- ✅ WASM-safe timing (`web-time`)
+
+Still open:
+
+- Scrollbar-width and line-height animation (modeled scalars awaiting WGPUI support)
+- Layout-keyed shared-element transitions across views
+- Path/transform effects (rotate/translate as first-class scalars)
 
 ## License
 

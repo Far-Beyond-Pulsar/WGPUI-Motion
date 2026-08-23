@@ -5757,6 +5757,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-ce",
  "log",
+ "web-time",
 ]
 
 [[package]]

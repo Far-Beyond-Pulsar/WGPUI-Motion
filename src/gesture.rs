@@ -23,9 +23,8 @@ impl Default for Gesture {
     }
 }
 
-static GESTURES: LazyLock<Mutex<HashMap<ElementId, Gesture>>> = LazyLock::new(|| {
-    Mutex::new(HashMap::new())
-});
+static GESTURES: LazyLock<Mutex<HashMap<ElementId, Gesture>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 const GC_THRESHOLD: usize = 1024;
 const GC_IDLE: Duration = Duration::from_secs(300);

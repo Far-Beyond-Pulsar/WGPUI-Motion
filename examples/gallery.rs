@@ -9,23 +9,63 @@
 use std::time::Duration;
 
 use wgpui::{
-    App, Application, Bounds, BoxShadow, Hsla, IntoElement, ParentElement, Render, Styled,
-    Window, WindowBounds, WindowOptions, div, point, prelude::*, px, relative, size,
+    App, Application, Bounds, BoxShadow, Hsla, IntoElement, ParentElement, Render, Styled, Window,
+    WindowBounds, WindowOptions, div, point, prelude::*, px, relative, size,
 };
 use wgpui_motion::prelude::*;
 
 // ------------------------------------------------------------------ palette
 
-const BG: Hsla = Hsla { h: 0.62, s: 0.30, l: 0.06, a: 1. };
-const SURFACE: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. };
-const SURFACE_HI: Hsla = Hsla { h: 0.62, s: 0.28, l: 0.16, a: 1. };
-const ACCENT: Hsla = Hsla { h: 0.56, s: 0.72, l: 0.60, a: 1. };
-const ACCENT_DIM: Hsla = Hsla { h: 0.56, s: 0.45, l: 0.22, a: 1. };
-const TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
-const MUTED: Hsla = Hsla { h: 0., s: 0., l: 0.70, a: 0.55 };
+const BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.30,
+    l: 0.06,
+    a: 1.,
+};
+const SURFACE: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.105,
+    a: 1.,
+};
+const SURFACE_HI: Hsla = Hsla {
+    h: 0.62,
+    s: 0.28,
+    l: 0.16,
+    a: 1.,
+};
+const ACCENT: Hsla = Hsla {
+    h: 0.56,
+    s: 0.72,
+    l: 0.60,
+    a: 1.,
+};
+const ACCENT_DIM: Hsla = Hsla {
+    h: 0.56,
+    s: 0.45,
+    l: 0.22,
+    a: 1.,
+};
+const TEXT: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.93,
+    a: 1.,
+};
+const MUTED: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.70,
+    a: 0.55,
+};
 
 const CARD_SHADOW: BoxShadow = BoxShadow {
-    color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.6 },
+    color: Hsla {
+        h: 0.62,
+        s: 0.5,
+        l: 0.02,
+        a: 0.6,
+    },
     offset: point(px(0.), px(6.)),
     blur_radius: px(18.),
     spread_radius: px(0.),
@@ -100,7 +140,12 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap_1()
-            .child(div().text_xl().font_weight(wgpui::FontWeight::BOLD).child("wgpui-motion"))
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(wgpui::FontWeight::BOLD)
+                    .child("wgpui-motion"),
+            )
             .child(
                 div().text_sm().text_color(MUTED).child(
                     "Implicit transitions, springs, channels and curves — zero animation code.",
@@ -151,19 +196,15 @@ impl Gallery {
                         .motion("panel")
                         // Geometry moves fast; background color drifts slowly.
                         .transition(Transition::new(320.ms()).colors(Duration::from_millis(700)))
-                        .variant_when(open, |s| {
-                            s.w(relative(1.)).bg(ACCENT_DIM).rounded(px(12.))
-                        })
+                        .variant_when(open, |s| s.w(relative(1.)).bg(ACCENT_DIM).rounded(px(12.)))
                         .variant_when(!open, |s| {
                             s.w(relative(0.08)).bg(SURFACE_HI).rounded(px(24.))
                         })
-                        .child(
-                            div().text_sm().whitespace_nowrap().child(if open {
-                                "width · radius and background animate independently"
-                            } else {
-                                ""
-                            }),
-                        ),
+                        .child(div().text_sm().whitespace_nowrap().child(if open {
+                            "width · radius and background animate independently"
+                        } else {
+                            ""
+                        })),
                 ),
         )
     }
@@ -224,7 +265,12 @@ impl Gallery {
                         .layout(Duration::from_millis(140))
                         .colors(Duration::from_millis(900)),
                 )
-                .while_hovered(|s| s.w(px(420.)).bg(Hsla { h: 0.44, ..SURFACE_HI }))
+                .while_hovered(|s| {
+                    s.w(px(420.)).bg(Hsla {
+                        h: 0.44,
+                        ..SURFACE_HI
+                    })
+                })
                 .child(
                     div()
                         .text_sm()
@@ -290,12 +336,23 @@ impl Gallery {
                         .duration(150.ms())
                         .child(if expanded { "contract" } else { "expand" }),
                 )
-                .child(div().flex().flex_col().items_start().gap_2().children(chips)),
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap_2()
+                        .children(chips),
+                ),
         )
     }
 }
 
-fn section(title: &'static str, subtitle: &'static str, content: impl IntoElement) -> impl IntoElement {
+fn section(
+    title: &'static str,
+    subtitle: &'static str,
+    content: impl IntoElement,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()

@@ -465,10 +465,7 @@ mod tests {
 
     #[test]
     fn builtin_curves_are_monotonic_at_endpoints() {
-        for (a, b) in [
-            (0.0_f32, 0.0_f32),
-            (1.0, 1.0),
-        ] {
+        for (a, b) in [(0.0_f32, 0.0_f32), (1.0, 1.0)] {
             assert_eq!(Easing::default().eval(a), b);
             assert_eq!(raw_expo_in(a), b);
             assert_eq!(raw_elastic_out(a), b);

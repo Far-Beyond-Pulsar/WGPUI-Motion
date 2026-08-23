@@ -32,8 +32,8 @@
 //!     .motion("panel")
 //!     .duration(240.ms())
 //!     .curve(ease_out())
-//!     .when(open, |s| s.w(relative(0.3)))
-//!     .unless(open, |s| s.w(px(48.)))
+//!     .when(open, |m| m.variant_when(true, |s| s.w(relative(0.3))))
+//!     .unless(open, |m| m.variant_when(true, |s| s.w(px(48.))))
 //! ```
 //!
 //! ## Gestures & variants
@@ -55,29 +55,49 @@
 //!         .key(0.5, Params::new().opacity(1.0))
 //!         .key(1.0, Params::new().opacity(0.25)))
 //! ```
+//!
+//! ## Exit animations (AnimatePresence-style)
+//!
+//! Keep an element mounted while it animates out; the completion callback
+//! fires once everything has settled, and *that* is when you remove it from
+//! your model:
+//!
+//! ```ignore
+//! div().id("toast").motion("toast")
+//!     .exit_when(leaving, |s| s.opacity(0.).h(px(0.)).mt(px(-4.)))
+//!     .on_exit_complete(cx.listener(move |this, _: &(), window, cx| {
+//!         this.toasts.remove(i);
+//!         cx.notify();
+//!     }))
+//! ```
 
 pub mod bridge;
 mod easing;
-mod gesture;
 mod effects;
+mod gesture;
 mod motion;
 pub mod params;
 pub mod presets;
 mod spring;
 mod ticker;
 mod time;
+mod tokens;
 mod transition;
 mod value;
 
 pub mod prelude;
 
 pub use easing::Easing;
-pub use effects::{Delay, Effect, Forever, LoopMode, Progress, Repeated, Sequence, Springy, Timeline, TimelineEffect, Tween};
+pub use effects::{
+    Delay, Effect, Forever, LoopMode, Progress, Repeated, Sequence, Springy, Timeline,
+    TimelineEffect, Tween,
+};
 pub use motion::{Motion, MotionExt};
 pub use spring::Spring;
 pub use time::DurationExt;
+pub use tokens::MotionToken;
 pub use transition::{Timing, Transition};
 pub use value::{
-    blend_scalar, Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value,
-    ValueMap,
+    Axis, Channel, ColorChannel, ColorSlot, Corner, Edge, Scalar, Unit, Value, ValueMap,
+    blend_scalar,
 };

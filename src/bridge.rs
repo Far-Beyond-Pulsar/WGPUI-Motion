@@ -2,8 +2,8 @@
 //! numeric [`Scalar`] substrate. Everything else in the crate is pure math.
 
 use wgpui::{
-    px, AbsoluteLength, Background, BackgroundTag, DefiniteLength, EdgesRefinement, Fill,
-    Filter, Hsla, Length, StyleRefinement, TextColor, TextColorTag,
+    AbsoluteLength, Background, BackgroundTag, BoxShadow, DefiniteLength, EdgesRefinement, Fill,
+    Filter, Hsla, Length, StyleRefinement, TextColor, TextColorTag, point, px,
 };
 
 use crate::value::{
@@ -37,7 +37,7 @@ fn absolute_to_value(absolute: &AbsoluteLength, rem: f32) -> Value {
 fn value_to_length(value: Value) -> Length {
     match value.unit {
         Unit::Px => Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(px(
-            value.amount,
+            value.amount
         )))),
         Unit::Fraction => Length::Definite(DefiniteLength::Fraction(value.amount)),
     }
@@ -68,8 +68,14 @@ fn text_color_primary(color: &TextColor) -> Hsla {
 
 fn write_color_channels(map: &mut ValueMap, slot: ColorSlot, color: Hsla) {
     map.set(Scalar::Color(slot, ColorChannel::Hue), Value::px(color.h));
-    map.set(Scalar::Color(slot, ColorChannel::Saturation), Value::px(color.s));
-    map.set(Scalar::Color(slot, ColorChannel::Lightness), Value::px(color.l));
+    map.set(
+        Scalar::Color(slot, ColorChannel::Saturation),
+        Value::px(color.s),
+    );
+    map.set(
+        Scalar::Color(slot, ColorChannel::Lightness),
+        Value::px(color.l),
+    );
     map.set(Scalar::Color(slot, ColorChannel::Alpha), Value::px(color.a));
 }
 
@@ -169,18 +175,49 @@ pub fn decompose(style: &StyleRefinement, rem: f32) -> ValueMap {
     }
 
     if let Some(Fill::Color(bg)) = &style.background {
+        // Legacy primary decomposition first: animating these channels keeps
+        // converging every gradient stop toward the animated tint.
         write_color_channels(&mut out, ColorSlot::Background, bg_primary_color(bg));
+        if matches!(
+            bg.tag,
+            BackgroundTag::LinearGradient | BackgroundTag::RadialGradient
+        ) {
+            // Gradient-aware decomposition: per-stop colors, positions and the
+            // angle are individually addressable, web-style.
+            out.set(Scalar::GradientAngle, Value::px(bg.param0));
+            for (index, stop) in bg.colors.iter().enumerate() {
+                write_color_channels(&mut out, ColorSlot::BackgroundStop(index), stop.color);
+                out.set(
+                    Scalar::GradientStopPos(index),
+                    Value::fraction(stop.position),
+                );
+            }
+        }
     }
     if let Some(border) = style.border_color {
         write_color_channels(&mut out, ColorSlot::Border, border);
     }
 
-    if let Some(shadow) = style.box_shadow.as_ref().and_then(|s| s.first()) {
-        out.set(Scalar::ShadowOffsetX, Value::px(f32::from(shadow.offset.x)));
-        out.set(Scalar::ShadowOffsetY, Value::px(f32::from(shadow.offset.y)));
-        out.set(Scalar::ShadowBlur, Value::px(f32::from(shadow.blur_radius)));
-        out.set(Scalar::ShadowSpread, Value::px(f32::from(shadow.spread_radius)));
-        write_color_channels(&mut out, ColorSlot::Shadow, shadow.color);
+    if let Some(shadows) = &style.box_shadow {
+        for (index, shadow) in shadows.iter().enumerate() {
+            out.set(
+                Scalar::ShadowOffsetX(index),
+                Value::px(f32::from(shadow.offset.x)),
+            );
+            out.set(
+                Scalar::ShadowOffsetY(index),
+                Value::px(f32::from(shadow.offset.y)),
+            );
+            out.set(
+                Scalar::ShadowBlur(index),
+                Value::px(f32::from(shadow.blur_radius)),
+            );
+            out.set(
+                Scalar::ShadowSpread(index),
+                Value::px(f32::from(shadow.spread_radius)),
+            );
+            write_color_channels(&mut out, ColorSlot::Shadow(index), shadow.color);
+        }
     }
 
     if let Some(Filter::Blur(radius)) = style.filter.as_ref().and_then(|f| f.first()) {
@@ -193,6 +230,12 @@ pub fn decompose(style: &StyleRefinement, rem: f32) -> ValueMap {
     if let Some(text) = &style.text {
         if let Some(color) = &text.color {
             write_color_channels(&mut out, ColorSlot::Text, text_color_primary(color));
+            if color.tag == TextColorTag::LinearGradient {
+                for (index, stop) in color.colors.iter().enumerate() {
+                    write_color_channels(&mut out, ColorSlot::TextStop(index), stop.color);
+                    out.set(Scalar::TextStopPos(index), Value::fraction(stop.percentage));
+                }
+            }
         }
         if let Some(color) = text.background_color {
             write_color_channels(&mut out, ColorSlot::TextBackground, color);
@@ -238,6 +281,30 @@ fn apply_hsla(target: &mut Hsla, channel: ColorChannel, amount: f32) {
         ColorChannel::Lightness => target.l = amount,
         ColorChannel::Alpha => target.a = amount,
     }
+}
+
+/// Access `box_shadow[index]`, materializing shadows on demand so effects can
+/// target a glow the base style never declared:
+///
+/// - No shadows at all → seed one transparent zero shadow.
+/// - Index beyond the list → extend by duplicating the last existing shadow,
+///   so layered glows start from the element's current look and animate
+///   coherently instead of popping in from nothing.
+fn shadow_slot(style: &mut StyleRefinement, index: usize) -> Option<&mut BoxShadow> {
+    let shadows = style.box_shadow.get_or_insert_with(Vec::new);
+    if shadows.is_empty() {
+        shadows.push(BoxShadow {
+            color: Hsla::transparent_black(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+        });
+    }
+    while shadows.len() <= index {
+        let last = shadows.last()?.clone();
+        shadows.push(last);
+    }
+    shadows.get_mut(index)
 }
 
 fn apply_background_channel(bg: &mut Background, channel: ColorChannel, amount: f32) {
@@ -337,6 +404,13 @@ pub fn apply_values(style: &mut StyleRefinement, values: &ValueMap) {
                         apply_background_channel(bg, channel, value.amount);
                     }
                 }
+                ColorSlot::BackgroundStop(index) => {
+                    if let Some(Fill::Color(bg)) = style.background.as_mut()
+                        && let Some(stop) = bg.colors.get_mut(index)
+                    {
+                        apply_hsla(&mut stop.color, channel, value.amount);
+                    }
+                }
                 ColorSlot::Border => {
                     if let Some(border) = style.border_color.as_mut() {
                         apply_hsla(border, channel, value.amount);
@@ -347,37 +421,69 @@ pub fn apply_values(style: &mut StyleRefinement, values: &ValueMap) {
                         apply_text_color_channel(color, channel, value.amount);
                     }
                 }
+                ColorSlot::TextStop(index) => {
+                    if let Some(color) = style.text.as_mut().and_then(|t| t.color.as_mut())
+                        && let Some(stop) = color.colors.get_mut(index)
+                    {
+                        apply_hsla(&mut stop.color, channel, value.amount);
+                    }
+                }
                 ColorSlot::TextBackground => {
-                    if let Some(color) = style.text.as_mut().and_then(|t| t.background_color.as_mut())
+                    if let Some(color) = style
+                        .text
+                        .as_mut()
+                        .and_then(|t| t.background_color.as_mut())
                     {
                         apply_hsla(color, channel, value.amount);
                     }
                 }
-                ColorSlot::Shadow => {
-                    if let Some(shadow) = style.box_shadow.as_mut().and_then(|s| s.first_mut()) {
+                ColorSlot::Shadow(index) => {
+                    if let Some(shadow) = shadow_slot(style, index) {
                         apply_hsla(&mut shadow.color, channel, value.amount);
                     }
                 }
             },
 
-            Scalar::ShadowOffsetX => {
-                if let Some(shadow) = style.box_shadow.as_mut().and_then(|s| s.first_mut()) {
+            Scalar::ShadowOffsetX(index) => {
+                if let Some(shadow) = shadow_slot(style, index) {
                     shadow.offset.x = px(value.amount);
                 }
             }
-            Scalar::ShadowOffsetY => {
-                if let Some(shadow) = style.box_shadow.as_mut().and_then(|s| s.first_mut()) {
+            Scalar::ShadowOffsetY(index) => {
+                if let Some(shadow) = shadow_slot(style, index) {
                     shadow.offset.y = px(value.amount);
                 }
             }
-            Scalar::ShadowBlur => {
-                if let Some(shadow) = style.box_shadow.as_mut().and_then(|s| s.first_mut()) {
+            Scalar::ShadowBlur(index) => {
+                if let Some(shadow) = shadow_slot(style, index) {
                     shadow.blur_radius = px(value.amount);
                 }
             }
-            Scalar::ShadowSpread => {
-                if let Some(shadow) = style.box_shadow.as_mut().and_then(|s| s.first_mut()) {
+            Scalar::ShadowSpread(index) => {
+                if let Some(shadow) = shadow_slot(style, index) {
                     shadow.spread_radius = px(value.amount);
+                }
+            }
+
+            Scalar::GradientAngle => {
+                if let Some(Fill::Color(bg)) = style.background.as_mut()
+                    && bg.tag == BackgroundTag::LinearGradient
+                {
+                    bg.param0 = value.amount;
+                }
+            }
+            Scalar::GradientStopPos(index) => {
+                if let Some(Fill::Color(bg)) = style.background.as_mut()
+                    && let Some(stop) = bg.colors.get_mut(index)
+                {
+                    stop.position = value.amount;
+                }
+            }
+            Scalar::TextStopPos(index) => {
+                if let Some(color) = style.text.as_mut().and_then(|t| t.color.as_mut())
+                    && let Some(stop) = color.colors.get_mut(index)
+                {
+                    stop.percentage = value.amount;
                 }
             }
 
@@ -385,11 +491,12 @@ pub fn apply_values(style: &mut StyleRefinement, values: &ValueMap) {
                 Some(Filter::Blur(radius)) => *radius = px(value.amount),
                 _ => style.filter = Some(vec![Filter::Blur(px(value.amount))]),
             },
-            Scalar::BackdropBlur => match style.backdrop_filter.as_mut().and_then(|f| f.first_mut())
-            {
-                Some(Filter::Blur(radius)) => *radius = px(value.amount),
-                _ => style.backdrop_filter = Some(vec![Filter::Blur(px(value.amount))]),
-            },
+            Scalar::BackdropBlur => {
+                match style.backdrop_filter.as_mut().and_then(|f| f.first_mut()) {
+                    Some(Filter::Blur(radius)) => *radius = px(value.amount),
+                    _ => style.backdrop_filter = Some(vec![Filter::Blur(px(value.amount))]),
+                }
+            }
 
             Scalar::FontSize => {
                 let text = style.text.get_or_insert_with(Default::default);

@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use crate::{
+    Progress,
     params::Params,
     spring::Spring,
     value::{Scalar, Value, ValueMap},
-    Progress,
 };
 
 use super::Effect;
@@ -58,7 +58,11 @@ impl Springy {
             } else {
                 0.
             };
-            let cur = if compatible { from.unwrap().amount } else { target.amount };
+            let cur = if compatible {
+                from.unwrap().amount
+            } else {
+                target.amount
+            };
             states.push(SpringState { cur, vel });
             targets.push((scalar, target));
         }
@@ -138,8 +142,8 @@ impl Effect for Springy {
 
 #[cfg(test)]
 mod tests {
-    use crate::params::{LayoutParams, VisualParams};
     use super::*;
+    use crate::params::{LayoutParams, VisualParams};
     use crate::{params::Params, time::DurationExt, value::Axis};
 
     #[test]

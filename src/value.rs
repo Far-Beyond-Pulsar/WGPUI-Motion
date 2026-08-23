@@ -60,16 +60,22 @@ pub enum Corner {
 /// Which color slot a color-channel scalar addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ColorSlot {
-    /// Element background fill.
+    /// Element background fill (solid fills and the legacy primary tint of
+    /// gradients — animating these converges every gradient stop).
     Background,
+    /// One gradient stop of the background fill. Index `n` addresses
+    /// `background.colors[n]` individually.
+    BackgroundStop(usize),
     /// Border color.
     Border,
     /// Text (foreground) color.
     Text,
     /// Text background color.
     TextBackground,
-    /// Primary box shadow color.
-    Shadow,
+    /// One gradient stop of the text color.
+    TextStop(usize),
+    /// Box shadow color. Index `n` addresses `box_shadow[n]`.
+    Shadow(usize),
 }
 
 /// A color channel within a [`ColorSlot`].
@@ -156,10 +162,20 @@ pub enum Scalar {
     MinSize(Axis),
     MaxSize(Axis),
     Radius(Corner),
-    ShadowOffsetX,
-    ShadowOffsetY,
-    ShadowBlur,
-    ShadowSpread,
+    /// X offset of `box_shadow[n]`.
+    ShadowOffsetX(usize),
+    /// Y offset of `box_shadow[n]`.
+    ShadowOffsetY(usize),
+    /// Blur radius of `box_shadow[n]`.
+    ShadowBlur(usize),
+    /// Spread radius of `box_shadow[n]`.
+    ShadowSpread(usize),
+    /// Angle of the background linear gradient, in degrees.
+    GradientAngle,
+    /// Position (0.0..=1.0) of background gradient stop `n`.
+    GradientStopPos(usize),
+    /// Percentage (0.0..=1.0) of text gradient stop `n`.
+    TextStopPos(usize),
     Color(ColorSlot, ColorChannel),
 }
 
@@ -174,23 +190,29 @@ impl Scalar {
             | Scalar::AspectRatio
             | Scalar::FlexGrow
             | Scalar::FlexShrink => Channel::Layout,
-            Scalar::Margin(_)
-            | Scalar::Padding(_)
-            | Scalar::Gap(_)
-            | Scalar::BorderWidth(_) => Channel::Spacing,
+            Scalar::Margin(_) | Scalar::Padding(_) | Scalar::Gap(_) | Scalar::BorderWidth(_) => {
+                Channel::Spacing
+            }
             Scalar::Color(ColorSlot::Border, _) => Channel::Border,
-            Scalar::Color(ColorSlot::Background, _) => Channel::Fill,
-            Scalar::Color(ColorSlot::Text | ColorSlot::TextBackground, _) => Channel::Text,
-            Scalar::Color(ColorSlot::Shadow, _) => Channel::Effects,
+            Scalar::Color(ColorSlot::Background | ColorSlot::BackgroundStop(_), _) => Channel::Fill,
+            Scalar::Color(
+                ColorSlot::Text | ColorSlot::TextBackground | ColorSlot::TextStop(_),
+                _,
+            ) => Channel::Text,
+            Scalar::Color(ColorSlot::Shadow(_), _) => Channel::Effects,
             Scalar::FontSize | Scalar::FontWeight | Scalar::LineHeight | Scalar::LetterSpacing => {
                 Channel::Text
             }
+            // Gradient geometry rides with the fill channel: stops and angles
+            // belong to the gradient they describe.
+            Scalar::GradientAngle | Scalar::GradientStopPos(_) => Channel::Fill,
+            Scalar::TextStopPos(_) => Channel::Text,
             Scalar::Opacity
             | Scalar::Radius(_)
-            | Scalar::ShadowOffsetX
-            | Scalar::ShadowOffsetY
-            | Scalar::ShadowBlur
-            | Scalar::ShadowSpread
+            | Scalar::ShadowOffsetX(_)
+            | Scalar::ShadowOffsetY(_)
+            | Scalar::ShadowBlur(_)
+            | Scalar::ShadowSpread(_)
             | Scalar::Blur
             | Scalar::BackdropBlur
             | Scalar::ScrollbarWidth => Channel::Effects,
@@ -200,6 +222,18 @@ impl Scalar {
     /// Hue channels wrap around; they blend along the shortest arc.
     pub fn is_hue(self) -> bool {
         matches!(self, Scalar::Color(_, ColorChannel::Hue))
+    }
+
+    /// Which box-shadow this scalar addresses, if any.
+    pub fn shadow_index(self) -> Option<usize> {
+        match self {
+            Scalar::ShadowOffsetX(i)
+            | Scalar::ShadowOffsetY(i)
+            | Scalar::ShadowBlur(i)
+            | Scalar::ShadowSpread(i) => Some(i),
+            Scalar::Color(ColorSlot::Shadow(i), _) => Some(i),
+            _ => None,
+        }
     }
 }
 
@@ -262,8 +296,7 @@ impl ValueMap {
 
     /// Remove every entry for `scalars`.
     pub fn remove_all(&mut self, scalars: &[Scalar]) {
-        self.entries
-            .retain(|(s, _)| !scalars.contains(s));
+        self.entries.retain(|(s, _)| !scalars.contains(s));
     }
 }
 
@@ -335,7 +368,10 @@ mod tests {
     #[test]
     fn channels_are_classified() {
         assert_eq!(Scalar::Margin(Edge::Left).channel(), Channel::Spacing);
-        assert_eq!(Scalar::Color(ColorSlot::Background, ColorChannel::Alpha).channel(), Channel::Fill);
+        assert_eq!(
+            Scalar::Color(ColorSlot::Background, ColorChannel::Alpha).channel(),
+            Channel::Fill
+        );
         assert_eq!(Scalar::Radius(Corner::TopLeft).channel(), Channel::Effects);
     }
 }

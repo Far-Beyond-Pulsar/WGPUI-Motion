@@ -11,23 +11,23 @@
 //! [`Params::raw`].
 
 mod color;
-mod corner;
 mod core;
+mod corner;
 mod layout;
 mod shadow;
 mod spacing;
 mod text;
 mod visual;
 
-pub use color::ColorParams;
+pub use color::{ColorParams, StopAt};
 pub use corner::RadiusParams;
 pub use layout::LayoutParams;
-pub use shadow::ShadowParams;
+pub use shadow::{ShadowAt, ShadowParams};
 pub use spacing::SpacingParams;
 pub use text::TextParams;
 pub use visual::VisualParams;
 
-use crate::value::{ValueMap};
+use crate::value::ValueMap;
 
 /// A set of style parameters to animate toward.
 ///

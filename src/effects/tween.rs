@@ -1,13 +1,8 @@
 use std::time::Duration;
 
-use crate::{
-    easing::Easing,
-    params::Params,
-    value::ValueMap,
-    Progress,
-};
+use crate::{Progress, easing::Easing, params::Params, value::ValueMap};
 
-use super::{blend_maps, Effect};
+use super::{Effect, blend_maps};
 
 /// Interpolate a set of parameters from captured start values to targets on a
 /// timing curve.
@@ -71,14 +66,23 @@ impl Effect for Tween {
 
 #[cfg(test)]
 mod tests {
-    use crate::params::{LayoutParams, VisualParams};
     use super::*;
-    use crate::{params::Params, time::DurationExt, value::{Axis, Scalar}};
+    use crate::params::{LayoutParams, VisualParams};
+    use crate::{
+        params::Params,
+        time::DurationExt,
+        value::{Axis, Scalar},
+    };
 
     #[test]
     fn tween_reaches_targets_exactly() {
         let from = Params::new().opacity(0.).map().clone();
-        let mut tw = Tween::raw(&from, &Params::new().opacity(1.).map().clone(), 100.ms(), Easing::Linear);
+        let mut tw = Tween::raw(
+            &from,
+            &Params::new().opacity(1.).map().clone(),
+            100.ms(),
+            Easing::Linear,
+        );
         let mut out = ValueMap::new();
 
         assert_eq!(tw.tick(50.ms(), &mut out), Progress::Active);
@@ -91,7 +95,12 @@ mod tests {
     #[test]
     fn overshoot_curves_extrapolate() {
         let from = Params::new().width_px(0.).map().clone();
-        let mut tw = Tween::raw(&from, &Params::new().width_px(100.).map().clone(), 100.ms(), crate::easing::back_out());
+        let mut tw = Tween::raw(
+            &from,
+            &Params::new().width_px(100.).map().clone(),
+            100.ms(),
+            crate::easing::back_out(),
+        );
         let mut out = ValueMap::new();
         let _ = tw.tick(70.ms(), &mut out);
         assert!(out.get(Scalar::Size(Axis::Horizontal)).unwrap().amount > 90.);
@@ -100,7 +109,12 @@ mod tests {
     #[test]
     fn reset_replays_from_start() {
         let from = Params::new().opacity(0.).map().clone();
-        let mut tw = Tween::raw(&from, &Params::new().opacity(1.).map().clone(), 100.ms(), Easing::Linear);
+        let mut tw = Tween::raw(
+            &from,
+            &Params::new().opacity(1.).map().clone(),
+            100.ms(),
+            Easing::Linear,
+        );
         let mut out = ValueMap::new();
         let _ = tw.tick(100.ms(), &mut out);
         tw.reset();

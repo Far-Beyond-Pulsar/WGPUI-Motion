@@ -4,27 +4,57 @@
 use std::time::Duration;
 
 use wgpui::{
-    App, Application, Bounds, BoxShadow, Hsla, IntoElement, ParentElement, Render, Styled,
-    Window, WindowBounds, WindowOptions, div, hsla, point, prelude::*, px, size,
+    App, Application, Bounds, BoxShadow, Hsla, IntoElement, ParentElement, Render, Styled, Window,
+    WindowBounds, WindowOptions, div, hsla, point, prelude::*, px, size,
 };
 use wgpui_motion::prelude::*;
 
-const BG: Hsla = Hsla { h: 0.62, s: 0.30, l: 0.06, a: 1. };
-const SURFACE: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. };
-const ACCENT: Hsla = Hsla { h: 0.56, s: 0.72, l: 0.60, a: 1. };
-const MAGENTA: Hsla = Hsla { h: 0.86, s: 0.65, l: 0.62, a: 1. };
-const TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
-const ACCENT_DIM: Hsla = Hsla { h: 0.56, s: 0.45, l: 0.22, a: 1. };
-const MUTED: Hsla = Hsla { h: 0., s: 0., l: 0.70, a: 0.55 };
+const BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.30,
+    l: 0.06,
+    a: 1.,
+};
+const SURFACE: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.105,
+    a: 1.,
+};
+const ACCENT: Hsla = Hsla {
+    h: 0.56,
+    s: 0.72,
+    l: 0.60,
+    a: 1.,
+};
+const MAGENTA: Hsla = Hsla {
+    h: 0.86,
+    s: 0.65,
+    l: 0.62,
+    a: 1.,
+};
+const TEXT: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.93,
+    a: 1.,
+};
+const ACCENT_DIM: Hsla = Hsla {
+    h: 0.56,
+    s: 0.45,
+    l: 0.22,
+    a: 1.,
+};
+const MUTED: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.70,
+    a: 0.55,
+};
 
+#[derive(Default)]
 struct Timelines {
     replay_pop: bool,
-}
-
-impl Default for Timelines {
-    fn default() -> Self {
-        Self { replay_pop: false }
-    }
 }
 
 impl Render for Timelines {
@@ -162,13 +192,20 @@ impl Timelines {
     }
 }
 
-fn section(title: &'static str, subtitle: &'static str, content: impl IntoElement) -> impl IntoElement {
+fn section(
+    title: &'static str,
+    subtitle: &'static str,
+    content: impl IntoElement,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap_3()
         .child(
-            div().text_base().font_weight(wgpui::FontWeight::SEMIBOLD).child(title),
+            div()
+                .text_base()
+                .font_weight(wgpui::FontWeight::SEMIBOLD)
+                .child(title),
         )
         .child(div().text_xs().text_color(MUTED).child(subtitle))
         .child(content)

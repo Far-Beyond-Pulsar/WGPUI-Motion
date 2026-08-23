@@ -19,13 +19,13 @@ mod diagnostics {
 
     pub(crate) fn warn_unsupported(scalar: Scalar) {
         let mut guard = WARNED.lock().unwrap();
-        if let Some(set) = guard.as_mut() {
-            if set.insert(scalar) {
-                log::warn!(
-                    "[wgpui-motion] param target {scalar:?} is not supported by this \
+        if let Some(set) = guard.as_mut()
+            && set.insert(scalar)
+        {
+            log::warn!(
+                "[wgpui-motion] param target {scalar:?} is not supported by this \
                      build of wgpui-motion; the effect will ignore it"
-                );
-            }
+            );
         }
     }
 
@@ -59,10 +59,14 @@ pub const fn is_supported(scalar: Scalar) -> bool {
         | Scalar::MinSize(_)
         | Scalar::MaxSize(_)
         | Scalar::Radius(_)
-        | Scalar::ShadowOffsetX
-        | Scalar::ShadowOffsetY
-        | Scalar::ShadowBlur
-        | Scalar::ShadowSpread
+        | Scalar::ShadowOffsetX(_)
+        | Scalar::ShadowOffsetY(_)
+        | Scalar::ShadowBlur(_)
+        | Scalar::ShadowSpread(_)
+        // Gradient geometry and per-stop colors are fully wired.
+        | Scalar::GradientAngle
+        | Scalar::GradientStopPos(_)
+        | Scalar::TextStopPos(_)
         | Scalar::Color(_, _) => true,
 
         // Not wired to a style destination yet.
@@ -76,19 +80,19 @@ pub(crate) fn emit(map: &mut ValueMap, scalar: Scalar, unit: Unit, amount: f32) 
         diagnostics::warn_unsupported(scalar);
         return;
     }
-    map.set(
-        scalar,
-        Value {
-            unit,
-            amount,
-        },
-    );
+    map.set(scalar, Value { unit, amount });
 }
 
 impl Params {
     pub(crate) fn put(mut self, scalar: Scalar, unit: Unit, amount: f32) -> Self {
         emit(&mut self.map, scalar, unit, amount);
         self
+    }
+
+    /// In-place variant of [`Params::put`] for scoped builders that hold a
+    /// params set behind `&mut`.
+    pub(crate) fn record(&mut self, scalar: Scalar, unit: Unit, amount: f32) {
+        emit(&mut self.map, scalar, unit, amount);
     }
 
     /// Target an arbitrary scalar directly — the escape hatch for custom

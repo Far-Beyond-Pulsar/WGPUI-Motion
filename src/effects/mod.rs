@@ -8,7 +8,7 @@ pub use tween::Tween;
 
 use std::time::Duration;
 
-use crate::value::{blend_scalar, ValueMap};
+use crate::value::{ValueMap, blend_scalar};
 
 /// Outcome of ticking an effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,10 +188,13 @@ pub(crate) fn blend_maps(from: &ValueMap, to: &ValueMap, t: f32, out: &mut Value
 
 #[cfg(test)]
 mod tests {
-    use crate::{params::{LayoutParams, VisualParams}, value::Scalar};
     use super::*;
     use crate::params::Params;
     use crate::time::DurationExt;
+    use crate::{
+        params::{LayoutParams, VisualParams},
+        value::Scalar,
+    };
 
     struct Counting {
         ticks: u32,
@@ -235,8 +238,14 @@ mod tests {
     fn sequence_chains_and_resets() {
         let mut out = ValueMap::new();
         let mut seq = Sequence::new(vec![
-            Box::new(Counting { ticks: 0, done_after: 2 }),
-            Box::new(Counting { ticks: 0, done_after: 1 }),
+            Box::new(Counting {
+                ticks: 0,
+                done_after: 2,
+            }),
+            Box::new(Counting {
+                ticks: 0,
+                done_after: 1,
+            }),
         ]);
         assert_eq!(seq.tick(16.ms(), &mut out), Progress::Active);
         assert_eq!(seq.tick(16.ms(), &mut out), Progress::Done);
@@ -247,7 +256,10 @@ mod tests {
     #[test]
     fn forever_never_finishes() {
         let mut out = ValueMap::new();
-        let mut f = Forever::new(Counting { ticks: 0, done_after: 1 });
+        let mut f = Forever::new(Counting {
+            ticks: 0,
+            done_after: 1,
+        });
         for _ in 0..10 {
             assert_eq!(f.tick(16.ms(), &mut out), Progress::Active);
         }
@@ -260,6 +272,13 @@ mod tests {
         let mut out = ValueMap::new();
         blend_maps(from.map(), to.map(), 0.5, &mut out);
         assert!((out.get(Scalar::Opacity).unwrap().amount - 0.5).abs() < 1e-5);
-        assert!((out.get(Scalar::Size(crate::value::Axis::Horizontal)).unwrap().amount - 150.).abs() < 1e-5);
+        assert!(
+            (out.get(Scalar::Size(crate::value::Axis::Horizontal))
+                .unwrap()
+                .amount
+                - 150.)
+                .abs()
+                < 1e-5
+        );
     }
 }

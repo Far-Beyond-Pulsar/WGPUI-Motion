@@ -16,15 +16,10 @@ fn tween_interpolates_monotonically() {
     let mut out = ValueMap::new();
     let mut last = -1.;
 
-    loop {
-        match tw.tick(10.ms(), &mut out) {
-            Progress::Active => {
-                let v = out.get(Scalar::Opacity).unwrap().amount;
-                assert!(v > last, "progress went backwards: {last} -> {v}");
-                last = v;
-            }
-            Progress::Done => break,
-        }
+    while tw.tick(10.ms(), &mut out) == Progress::Active {
+        let v = out.get(Scalar::Opacity).unwrap().amount;
+        assert!(v > last, "progress went backwards: {last} -> {v}");
+        last = v;
     }
 
     assert!((out.get(Scalar::Opacity).unwrap().amount - 1.).abs() < 1e-5);
@@ -43,12 +38,7 @@ fn tween_is_exact_on_large_frames() {
 #[test]
 fn overshoot_curves_extrapolate_then_land() {
     let from = Params::new().width_px(0.).map().clone();
-    let mut tw = Tween::new(
-        &from,
-        Params::new().width_px(100.),
-        100.ms(),
-        back_out(),
-    );
+    let mut tw = Tween::new(&from, Params::new().width_px(100.), 100.ms(), back_out());
     let mut out = ValueMap::new();
 
     let mut peak = f32::MIN;
@@ -58,8 +48,14 @@ fn overshoot_curves_extrapolate_then_land() {
         }
         peak = peak.max(out.get(Scalar::Size(Axis::Horizontal)).unwrap().amount);
     }
-    assert!(peak > 100., "back_out must extrapolate past target ({peak})");
-    assert_eq!(out.get(Scalar::Size(Axis::Horizontal)).unwrap().amount, 100.);
+    assert!(
+        peak > 100.,
+        "back_out must extrapolate past target ({peak})"
+    );
+    assert_eq!(
+        out.get(Scalar::Size(Axis::Horizontal)).unwrap().amount,
+        100.
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -153,7 +149,10 @@ fn channel_overrides_change_effective_timing() {
 
     assert_eq!(base.duration(), Duration::from_millis(140));
     assert_eq!(fill.duration(), Duration::from_millis(900));
-    assert!(effects.spring().is_some(), "effects channel must be springy");
+    assert!(
+        effects.spring().is_some(),
+        "effects channel must be springy"
+    );
     assert!(
         fill.duration() != base.duration(),
         "overrides must differ from primary or the feature is dead"

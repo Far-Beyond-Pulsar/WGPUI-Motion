@@ -5,8 +5,8 @@ use crate::{
     params::{ColorParams, Params, ShadowParams, SpacingParams, VisualParams},
 };
 
-/// Ready-made motion pieces composed from the public API — read their source
-/// as canonical usage examples.
+// Ready-made motion pieces composed from the public API — read their source
+// as canonical usage examples.
 
 /// Fade from fully transparent to natural opacity.
 ///
@@ -20,6 +20,16 @@ pub fn fade_in(duration: Duration) -> Timeline {
         .key(1.0, Params::new())
 }
 
+/// Fade out to fully transparent — the exit companion of [`fade_in`].
+///
+/// Pair with `.replay_timeline_when(leaving)` or drive via a variant overlay.
+pub fn fade_out(duration: Duration) -> Timeline {
+    Timeline::new(duration)
+        .curve(crate::easing::ease_in())
+        .key(0.0, Params::new())
+        .key(1.0, Params::new().opacity(0.))
+}
+
 /// Pop in: fade plus de-blur on an overshoot curve.
 pub fn pop_in(duration: Duration) -> Timeline {
     Timeline::new(duration)
@@ -28,11 +38,26 @@ pub fn pop_in(duration: Duration) -> Timeline {
         .key(1.0, Params::new().opacity(1.).blur(0.))
 }
 
+/// Pop out: blur up and fade — the exit companion of [`pop_in`].
+pub fn pop_out(duration: Duration) -> Timeline {
+    Timeline::new(duration)
+        .curve(crate::easing::back_in())
+        .key(0.0, Params::new().opacity(1.).blur(0.))
+        .key(1.0, Params::new().opacity(0.).blur(6.))
+}
+
 fn slide(direction: fn(f32) -> Params, distance: f32, duration: Duration) -> Timeline {
     Timeline::new(duration)
         .curve(crate::easing::expo_out())
         .key(0.0, direction(distance).opacity(0.))
         .key(1.0, direction(0.).opacity(1.))
+}
+
+fn slide_out(direction: fn(f32) -> Params, distance: f32, duration: Duration) -> Timeline {
+    Timeline::new(duration)
+        .curve(crate::easing::expo_in())
+        .key(0.0, direction(0.).opacity(1.))
+        .key(1.0, direction(distance).opacity(0.))
 }
 
 /// Slide up into place.
@@ -45,14 +70,30 @@ pub fn slide_down(duration: Duration) -> Timeline {
     slide(|dy| Params::new().margin_top(-dy), 16., duration)
 }
 
-/// Slide in from the right.
-pub fn slide_left(duration: Duration) -> Timeline {
-    slide(|dx| Params::new().margin_right(-dx), 24., duration)
-}
-
 /// Slide in from the left.
 pub fn slide_right(duration: Duration) -> Timeline {
     slide(|dx| Params::new().margin_left(-dx), 24., duration)
+}
+
+/// Exit companions of the slide entrances. Each displaces toward the named
+/// direction as it fades (`slide_out_up` leaves through the top edge).
+pub fn slide_out_up(duration: Duration) -> Timeline {
+    slide_out(|dy| Params::new().margin_top(-dy), 16., duration)
+}
+
+/// Slide out downward.
+pub fn slide_out_down(duration: Duration) -> Timeline {
+    slide_out(|dy| Params::new().margin_bottom(-dy), 16., duration)
+}
+
+/// Slide out to the left.
+pub fn slide_out_left(duration: Duration) -> Timeline {
+    slide_out(|dx| Params::new().margin_right(-dx), 24., duration)
+}
+
+/// Slide out to the right.
+pub fn slide_out_right(duration: Duration) -> Timeline {
+    slide_out(|dx| Params::new().margin_left(-dx), 24., duration)
 }
 
 /// Attention shake — trigger with `.replay_timeline_when(invalid)`.
@@ -81,8 +122,13 @@ pub fn pulse(min: f32, max: f32, period: Duration) -> Timeline {
 ///
 /// The base style must already carry a `box_shadow` whose color provides the
 /// hue; this animates its alpha, blur and spread.
-pub fn glow_pulse(min_alpha: f32, max_alpha: f32, min_blur: f32, max_blur: f32, period: Duration)
--> Timeline {
+pub fn glow_pulse(
+    min_alpha: f32,
+    max_alpha: f32,
+    min_blur: f32,
+    max_blur: f32,
+    period: Duration,
+) -> Timeline {
     Timeline::new(period)
         .curve(crate::easing::sine_in_out())
         .key(

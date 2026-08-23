@@ -1,8 +1,6 @@
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{rc::Rc, time::Duration};
 
+use web_time::Instant;
 use wgpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable,
@@ -15,12 +13,20 @@ use crate::{
     gesture as gesture_store,
     params::Params,
     transition::Transition,
-    value::{Scalar, Channel, ValueMap},
+    value::{Channel, Scalar, ValueMap},
 };
 
 const MAX_FRAME_DELTA: Duration = Duration::from_millis(33);
 
 type StyleFn = Rc<dyn Fn(StyleRefinement) -> StyleRefinement>;
+
+/// A completion callback. Shaped like a GPUI listener with a unit event so
+/// `cx.listener(...)` closures drop straight in:
+///
+/// ```ignore
+/// .on_exit_complete(cx.listener(|this, _: &(), window, cx| { /* ... */ }))
+/// ```
+type NotifyFn = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
 fn apply_overlay(target: &mut StyleRefinement, overlay: &StyleFn) {
     let patch = (overlay)(StyleRefinement::default());
@@ -34,6 +40,64 @@ struct Running {
     /// Freshly spawned effects skip their first tick so they never inherit
     /// the idle gap that preceded their spawn frame.
     fresh: bool,
+}
+
+/// Pure settle/exit watcher — the AnimatePresence-style lifecycle state.
+///
+/// Observes "is anything animating" and the user's `exiting` condition each
+/// frame and reports which completion callbacks should fire:
+///
+/// - [`Watch::Settle`] fires on every non-zero → zero animation transition.
+/// - [`Watch::ExitComplete`] fires once after an exit has settled; arming
+///   happens on the false → true edge of `exiting`, and flipping back before
+///   settling cancels the pending fire.
+#[derive(Default)]
+struct ExitWatch {
+    was_animating: bool,
+    last_exiting: Option<bool>,
+    armed: bool,
+    fired: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Watch {
+    settle: bool,
+    exit_complete: bool,
+}
+
+impl ExitWatch {
+    /// Fold one frame of observations; returns the callbacks to fire.
+    fn observe(&mut self, animating: bool, exiting: Option<bool>) -> Watch {
+        let mut out = Watch {
+            settle: false,
+            exit_complete: false,
+        };
+
+        if let Some(exiting) = exiting {
+            if exiting && self.last_exiting != Some(true) {
+                self.armed = true;
+                self.fired = false;
+            }
+            if !exiting && !self.fired {
+                // Came back before settling — cancel the pending exit.
+                self.armed = false;
+            }
+            self.last_exiting = Some(exiting);
+        }
+
+        if self.was_animating && !animating {
+            out.settle = true;
+        }
+
+        if self.armed && !self.fired && !animating {
+            self.fired = true;
+            self.armed = false;
+            out.exit_complete = true;
+        }
+
+        self.was_animating = animating;
+        out
+    }
 }
 
 /// Bookkeeping persisted across frames in the element's own state slot.
@@ -56,6 +120,8 @@ struct MotionState {
     /// How many active slots this element currently has registered with the
     /// global ticker.
     registered: usize,
+    /// Settle/exit completion lifecycle.
+    watch: ExitWatch,
 }
 
 impl MotionState {
@@ -72,6 +138,7 @@ impl MotionState {
             last_tick: now,
             owner: None,
             registered: 0,
+            watch: ExitWatch::default(),
         }
     }
 
@@ -89,10 +156,7 @@ impl MotionState {
     }
 
     fn velocities_for(&self, scalars: &[Scalar]) -> Vec<(Scalar, f32)> {
-        scalars
-            .iter()
-            .map(|s| (*s, self.velocity_of(*s)))
-            .collect()
+        scalars.iter().map(|s| (*s, self.velocity_of(*s))).collect()
     }
 
     fn spawn(
@@ -161,6 +225,9 @@ pub struct Motion<E> {
     transition: Option<Transition>,
     timeline: Option<crate::effects::Timeline>,
     replay_cond: Option<bool>,
+    exiting: Option<bool>,
+    on_exit_complete: Option<NotifyFn>,
+    on_settle: Option<NotifyFn>,
 }
 
 impl<E> Motion<E>
@@ -181,7 +248,24 @@ where
             transition: None,
             timeline: None,
             replay_cond: None,
+            exiting: None,
+            on_exit_complete: None,
+            on_settle: None,
         }
+    }
+
+    /// FluentBuilder-style conditional chaining, evaluated at build time:
+    ///
+    /// ```ignore
+    /// .motion("panel").when(compact, |m| m.duration(120.ms()))
+    /// ```
+    pub fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self {
+        if condition { then(self) } else { self }
+    }
+
+    /// Inverse of [`Motion::when`].
+    pub fn unless(self, condition: bool, otherwise: impl FnOnce(Self) -> Self) -> Self {
+        if condition { self } else { otherwise(self) }
     }
 
     /// A dynamic base layer applied over the wrapper's own styling each frame.
@@ -249,6 +333,60 @@ where
         self.replay_cond = Some(condition);
         self
     }
+
+    /// Mark the element as *leaving* while `condition` is true.
+    ///
+    /// While leaving, every style difference (e.g. toward a collapsed pose
+    /// declared with [`Motion::variant_when`]) animates as usual; once all
+    /// motion settles, [`Motion::on_exit_complete`] fires — that callback is
+    /// where you remove the element from your model. Flip the condition back
+    /// to false before settling to cancel the exit.
+    pub fn exiting(mut self, condition: bool) -> Self {
+        self.exiting = Some(condition);
+        self
+    }
+
+    /// Combined sugar for [`Motion::exiting`] + a variant overlay: while
+    /// `condition` is true, animate toward `pose`; when everything has
+    /// settled, fire [`Motion::on_exit_complete`].
+    ///
+    /// ```ignore
+    /// .exit_when(leaving, |s| s.opacity(0.).h(px(0.)))
+    /// ```
+    pub fn exit_when(
+        mut self,
+        condition: bool,
+        pose: impl Fn(StyleRefinement) -> StyleRefinement + 'static,
+    ) -> Self {
+        self.exiting = Some(condition);
+        self.variants.push((condition, Rc::new(pose)));
+        self
+    }
+
+    /// Fires once when an exit finishes (all motion settled after `exiting`
+    /// armed). Deferred to the end of the effect cycle, so it is safe to
+    /// mutate state, notify, and remove the element there.
+    ///
+    /// Accepts GPUI listener-shaped closures:
+    ///
+    /// ```ignore
+    /// .on_exit_complete(cx.listener(move |this, _: &(), window, cx| {
+    ///     this.toasts.remove(index);
+    ///     cx.notify();
+    /// }))
+    /// ```
+    pub fn on_exit_complete(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.on_exit_complete = Some(Rc::new(f));
+        self
+    }
+
+    /// Fires every time all motion on this element finishes (the running
+    /// count transitions from non-zero to zero). Also fires for ordinary
+    /// transitions completing; see [`Motion::on_exit_complete`] for exits.
+    pub fn on_settle(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
+        self.on_settle = Some(Rc::new(f));
+        self
+    }
 }
 
 impl<E> Motion<E>
@@ -271,10 +409,7 @@ where
     }
 
     /// Add multiple child elements.
-    pub fn children(
-        mut self,
-        children: impl IntoIterator<Item = impl IntoElement>,
-    ) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
         if let Some(inner) = self.child.take() {
             let any = children
                 .into_iter()
@@ -292,7 +427,10 @@ where
 {
     /// Overlay applied while the pointer is down inside the element —
     /// Framer Motion's `whileTap`.
-    pub fn while_pressed(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
+    pub fn while_pressed(
+        mut self,
+        f: impl Fn(StyleRefinement) -> StyleRefinement + 'static,
+    ) -> Self {
         self.pressed_overlay = Some(Rc::new(f));
         let press_id = self.id.clone();
         let release_id = self.id.clone();
@@ -323,7 +461,10 @@ where
     E: IntoElement + StatefulInteractiveElement + 'static,
 {
     /// Overlay applied while hovered — Framer Motion's `whileHover`.
-    pub fn while_hovered(mut self, f: impl Fn(StyleRefinement) -> StyleRefinement + 'static) -> Self {
+    pub fn while_hovered(
+        mut self,
+        f: impl Fn(StyleRefinement) -> StyleRefinement + 'static,
+    ) -> Self {
         self.hover_overlay = Some(Rc::new(f));
         let enter_id = self.id.clone();
         let exit_id = self.id.clone();
@@ -393,6 +534,9 @@ where
         let transition = self.transition.clone().unwrap_or_default();
         let timeline = self.timeline.clone();
         let replay_cond = self.replay_cond;
+        let exiting_cond = self.exiting;
+        let on_exit_complete = self.on_exit_complete.clone();
+        let on_settle = self.on_settle.clone();
 
         crate::ticker::ensure_started(cx);
 
@@ -419,15 +563,15 @@ where
                     apply_overlay(&mut target, overlay);
                 }
             }
-            if let Some(overlay) = &hover_overlay {
-                if gesture_store::get(&id).hover {
-                    apply_overlay(&mut target, overlay);
-                }
+            if let Some(overlay) = &hover_overlay
+                && gesture_store::get(&id).hover
+            {
+                apply_overlay(&mut target, overlay);
             }
-            if let Some(overlay) = &pressed_overlay {
-                if gesture_store::get(&id).pressed {
-                    apply_overlay(&mut target, overlay);
-                }
+            if let Some(overlay) = &pressed_overlay
+                && gesture_store::get(&id).pressed
+            {
+                apply_overlay(&mut target, overlay);
             }
 
             // 2. Diff scalar targets and (re)spawn effects per channel.
@@ -463,10 +607,11 @@ where
             st.prev_targets = target_values.clone();
 
             if let Some(cond) = replay_cond {
-                if cond && st.last_replay_cond == Some(false) {
-                    if let Some(timeline) = &timeline {
-                        st.playback = Some((TimelineEffect::new(timeline.clone()), true));
-                    }
+                if cond
+                    && st.last_replay_cond == Some(false)
+                    && let Some(timeline) = &timeline
+                {
+                    st.playback = Some((TimelineEffect::new(timeline.clone()), true));
                 }
                 st.last_replay_cond = Some(cond);
             }
@@ -499,14 +644,36 @@ where
                 st.running.remove(*index);
             }
 
-            if let Some((playback, active)) = &mut st.playback {
-                if *active {
-                    if playback.tick(dt, &mut frame_out) == Progress::Active {
-                        animating = true;
-                    } else {
-                        *active = false;
-                    }
+            if let Some((playback, active)) = &mut st.playback
+                && *active
+            {
+                if playback.tick(dt, &mut frame_out) == Progress::Active {
+                    animating = true;
+                } else {
+                    *active = false;
                 }
+            }
+
+            let animating_now = animating
+                || !st.running.is_empty()
+                || st.playback.as_ref().is_some_and(|(_, active)| *active);
+
+            // 3b. Exit lifecycle: arm on the leaving edge, fire completion
+            // callbacks once everything has settled. Callbacks are deferred
+            // to the end of the effect cycle so handlers can safely mutate
+            // model state and remove the element.
+            let watch = st.watch.observe(animating_now, exiting_cond);
+            if watch.settle
+                && let Some(cb) = &on_settle
+            {
+                let cb = cb.clone();
+                window.defer(cx, move |window, cx| cb(&(), window, cx));
+            }
+            if watch.exit_complete
+                && let Some(cb) = &on_exit_complete
+            {
+                let cb = cb.clone();
+                window.defer(cx, move |window, cx| cb(&(), window, cx));
             }
 
             // 4. Snap discrete fields to target, then overlay animated values.
@@ -592,3 +759,71 @@ pub trait MotionExt: IntoElement + 'static {
 }
 
 impl<T: IntoElement + 'static> MotionExt for T {}
+
+#[cfg(test)]
+mod tests {
+    use super::ExitWatch;
+
+    fn watch(events: &[(bool, Option<bool>)]) -> Vec<(bool, bool)> {
+        let mut w = ExitWatch::default();
+        events
+            .iter()
+            .map(|&(animating, exiting)| {
+                let out = w.observe(animating, exiting);
+                (out.settle, out.exit_complete)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn settle_fires_on_active_to_idle_transition() {
+        let out = watch(&[(true, None), (true, None), (false, None), (false, None)]);
+        assert_eq!(out[2], (true, false));
+        // Fires exactly once — not on subsequent idle frames.
+        assert!(!out.iter().enumerate().any(|(i, _)| i != 2 && out[i].0));
+    }
+
+    #[test]
+    fn exit_fires_once_after_settling() {
+        let out = watch(&[
+            (false, Some(false)), // mounted idle
+            (true, Some(true)),   // leaving starts motion
+            (true, Some(true)),
+            (false, Some(true)), // settled while leaving -> settle + exit fire together
+            (false, Some(true)), // no refire of either
+        ]);
+        assert_eq!(out[3], (true, true));
+        assert_eq!(out[4], (false, false));
+    }
+
+    #[test]
+    fn exit_with_nothing_to_animate_fires_immediately() {
+        let out = watch(&[(false, Some(false)), (false, Some(true))]);
+        assert_eq!(out[1], (false, true));
+    }
+
+    #[test]
+    fn cancel_exit_by_flipping_back_before_settle() {
+        let out = watch(&[
+            (true, Some(true)),   // armed, animating
+            (false, Some(false)), // came back: settle fires, exit cancelled
+            (true, Some(true)),   // leaving again on a fresh edge
+            (false, Some(true)),  // settles -> fires this time
+        ]);
+        assert_eq!(out[1], (true, false));
+        assert_eq!(out[3], (true, true));
+    }
+
+    #[test]
+    fn rearm_after_completed_exit() {
+        let out = watch(&[
+            (true, Some(true)),   // armed
+            (false, Some(true)),  // fired
+            (false, Some(false)), // returned to rest
+            (true, Some(true)),   // leaving again on a fresh edge
+            (false, Some(true)),  // fires again
+        ]);
+        assert_eq!(out[1], (true, true));
+        assert_eq!(out[4], (true, true));
+    }
+}

@@ -46,10 +46,7 @@ fn in_out_curves_pass_through_half() {
         bounce_in_out(),
     ] {
         let mid = curve.eval(0.5);
-        assert!(
-            (mid - 0.5).abs() < 0.02,
-            "{curve:?} at midpoint = {mid}"
-        );
+        assert!((mid - 0.5).abs() < 0.02, "{curve:?} at midpoint = {mid}");
     }
 }
 

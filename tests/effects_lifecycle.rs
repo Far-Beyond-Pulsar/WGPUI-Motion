@@ -50,10 +50,7 @@ fn delay_leaks_no_time_to_inner_before_elapsing() {
         fn reset(&mut self) {}
     }
 
-    let mut d = Delay::new(
-        100.ms(),
-        TimeProbe(seen.clone()),
-    );
+    let mut d = Delay::new(100.ms(), TimeProbe(seen.clone()));
     let mut out = ValueMap::new();
 
     let _ = d.tick(60.ms(), &mut out);
@@ -105,8 +102,7 @@ fn sequence_runs_steps_in_order_and_resets_cleanly() {
 #[test]
 fn sequence_of_instants_finishes_immediately() {
     let mut out = ValueMap::new();
-    let mut seq =
-        Sequence::new(vec![Box::new(Stepper::new(1)), Box::new(Stepper::new(1))]);
+    let mut seq = Sequence::new(vec![Box::new(Stepper::new(1)), Box::new(Stepper::new(1))]);
     assert_eq!(seq.tick(Duration::ZERO, &mut out), Progress::Done);
 }
 
@@ -140,11 +136,7 @@ fn forever_is_active_on_every_tick() {
     ));
 
     for i in 0..20 {
-        assert_eq!(
-            f.tick(25.ms(), &mut out),
-            Progress::Active,
-            "iteration {i}"
-        );
+        assert_eq!(f.tick(25.ms(), &mut out), Progress::Active, "iteration {i}");
     }
 
     // And it keeps producing wrapped values.

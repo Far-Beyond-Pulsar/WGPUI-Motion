@@ -7,11 +7,11 @@
 
 use std::time::Duration;
 
-use wgpui::{prelude::*, StyleRefinement};
+use wgpui::{StyleRefinement, prelude::*};
 use wgpui_motion::{
+    Channel, ColorChannel, ColorSlot, Effect, Progress, Scalar, Value, ValueMap,
     bridge::{changed_channels, decompose},
     prelude::*,
-    Channel, ColorChannel, ColorSlot, Effect, Progress, Scalar, Value, ValueMap,
 };
 
 // ---------------------------------------------------------------------------
@@ -99,18 +99,21 @@ fn reg_spring_presets_produce_distinct_trajectories() {
 
     let bouncy_peak = bouncy.iter().copied().fold(f32::MIN, f32::max);
     let gentle_peak = gentle.iter().copied().fold(f32::MIN, f32::max);
-    assert!(bouncy_peak > 1.02, "bouncy must overshoot, peak {bouncy_peak}");
-    assert!(gentle_peak < 1.005, "gentle must not overshoot, peak {gentle_peak}");
+    assert!(
+        bouncy_peak > 1.02,
+        "bouncy must overshoot, peak {bouncy_peak}"
+    );
+    assert!(
+        gentle_peak < 1.005,
+        "gentle must not overshoot, peak {gentle_peak}"
+    );
 
     // And nothing may be pinned at the start value (= the original bug).
     // GENTLE legitimately hasn't *settled* in 12 frames (k=120 is slow), but
     // it must have visibly departed from its start pose.
     for (name, traj) in [("gentle", &gentle), ("stiff", &stiff)] {
         let peak = traj.iter().copied().fold(f32::MIN, f32::max);
-        assert!(
-            peak > 0.5,
-            "{name} never left the start pose: peak {peak}"
-        );
+        assert!(peak > 0.5, "{name} never left the start pose: peak {peak}");
         assert!(traj[0] < 0.9, "{name} started on its target ({})", traj[0]);
     }
 }
@@ -256,7 +259,7 @@ fn reg_delay_boundary_passes_zero_time_tick_through() {
 #[test]
 fn reg_enter_diff_animates_both_sides_snaps_one_sided() {
     let target = StyleRefinement::default().opacity(1.);
-    let patch = (|s: StyleRefinement| s.opacity(0.).blur(6.))(StyleRefinement::default());
+    let patch = StyleRefinement::default().opacity(0.).blur(6.);
     let mut entered = target.clone();
     entered.refine(&patch);
 
@@ -268,7 +271,10 @@ fn reg_enter_diff_animates_both_sides_snaps_one_sided() {
         .iter()
         .find(|(c, _)| *c == Channel::Effects)
         .expect("effects channel must appear");
-    assert!(scalars.contains(&Scalar::Opacity), "both-sides diff animates");
+    assert!(
+        scalars.contains(&Scalar::Opacity),
+        "both-sides diff animates"
+    );
     assert!(!scalars.contains(&Scalar::Blur), "one-sided removal snaps");
 }
 

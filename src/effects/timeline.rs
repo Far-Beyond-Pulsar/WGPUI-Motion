@@ -1,13 +1,8 @@
 use std::time::Duration;
 
-use crate::{
-    easing::Easing,
-    params::Params,
-    value::ValueMap,
-    Progress,
-};
+use crate::{Progress, easing::Easing, params::Params, value::ValueMap};
 
-use super::{blend_maps, Effect};
+use super::{Effect, blend_maps};
 
 /// How a timeline repeats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +103,10 @@ impl Timeline {
     }
 
     fn alternates(&self) -> bool {
-        matches!(self.mode, LoopMode::Alternate(_) | LoopMode::AlternateInfinite)
+        matches!(
+            self.mode,
+            LoopMode::Alternate(_) | LoopMode::AlternateInfinite
+        )
     }
 
     fn cycles(&self) -> u32 {
@@ -133,7 +131,11 @@ impl Timeline {
         let first = &self.keys[0];
         let last = &self.keys[self.keys.len() - 1];
 
-        match self.keys.windows(2).find(|p| local >= p[0].at && local <= p[1].at) {
+        match self
+            .keys
+            .windows(2)
+            .find(|p| local >= p[0].at && local <= p[1].at)
+        {
             Some(pair) => {
                 let (a, b) = (&pair[0], &pair[1]);
                 let span = (b.at - a.at).max(f32::EPSILON);
@@ -195,8 +197,8 @@ impl Effect for TimelineEffect {
 
 #[cfg(test)]
 mod tests {
-    use crate::params::VisualParams;
     use super::*;
+    use crate::params::VisualParams;
     use crate::{params::Params, time::DurationExt, value::Scalar};
 
     #[test]
@@ -227,7 +229,10 @@ mod tests {
         let mut out = ValueMap::new();
         let _ = fx.tick(150.ms(), &mut out);
         let v = out.get(Scalar::Opacity).unwrap().amount;
-        assert!((v - 0.5).abs() < 1e-4, "wrapped sample should be 0.5, got {v}");
+        assert!(
+            (v - 0.5).abs() < 1e-4,
+            "wrapped sample should be 0.5, got {v}"
+        );
     }
 
     #[test]
@@ -242,7 +247,9 @@ mod tests {
         let mut out = ValueMap::new();
         let _ = fx.tick(125.ms(), &mut out);
         let v = out.get(Scalar::Opacity).unwrap().amount;
-        assert!((v - 0.75).abs() < 1e-4, "reverse leg should read 0.75, got {v}");
+        assert!(
+            (v - 0.75).abs() < 1e-4,
+            "reverse leg should read 0.75, got {v}"
+        );
     }
 }
-

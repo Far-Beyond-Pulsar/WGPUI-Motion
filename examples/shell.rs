@@ -7,16 +7,63 @@ use wgpui::{
 };
 use wgpui_motion::prelude::*;
 
-const BG: Hsla = Hsla { h: 0.62, s: 0.30, l: 0.06, a: 1. };
-const RAIL: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.09, a: 1. };
-const SURFACE: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. };
-const ACCENT: Hsla = Hsla { h: 0.56, s: 0.72, l: 0.60, a: 1. };
-const ACCENT_DIM: Hsla = Hsla { h: 0.56, s: 0.45, l: 0.22, a: 1. };
-const DANGER: Hsla = Hsla { h: 0.99, s: 0.65, l: 0.55, a: 1. };
-const TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
-const MUTED: Hsla = Hsla { h: 0., s: 0., l: 0.70, a: 0.55 };
+const BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.30,
+    l: 0.06,
+    a: 1.,
+};
+const RAIL: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.09,
+    a: 1.,
+};
+const SURFACE: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.105,
+    a: 1.,
+};
+const ACCENT: Hsla = Hsla {
+    h: 0.56,
+    s: 0.72,
+    l: 0.60,
+    a: 1.,
+};
+const ACCENT_DIM: Hsla = Hsla {
+    h: 0.56,
+    s: 0.45,
+    l: 0.22,
+    a: 1.,
+};
+const DANGER: Hsla = Hsla {
+    h: 0.99,
+    s: 0.65,
+    l: 0.55,
+    a: 1.,
+};
+const TEXT: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.93,
+    a: 1.,
+};
+const MUTED: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.70,
+    a: 0.55,
+};
 
-const NAV_ITEMS: [&str; 6] = ["Overview", "Motion", "Effects", "Timelines", "Springs", "Settings"];
+const NAV_ITEMS: [&str; 6] = [
+    "Overview",
+    "Motion",
+    "Effects",
+    "Timelines",
+    "Springs",
+    "Settings",
+];
 
 struct Shell {
     sidebar_open: bool,
@@ -93,14 +140,24 @@ impl Shell {
                     .delay(presets::stagger(i, 45.ms()))
                     .timeline(presets::slide_up(320.ms()))
                     .transition(Transition::spring(Spring::snappy()))
-                    .base(|s| s.bg(Hsla { a: 0., ..ACCENT_DIM }))
+                    .base(|s| {
+                        s.bg(Hsla {
+                            a: 0.,
+                            ..ACCENT_DIM
+                        })
+                    })
                     .while_hovered(|s| s.bg(ACCENT_DIM))
                     .variant_when(open, |s| s.w(px(200.)))
                     .variant_when(!open, |s| s.w(px(44.)))
                     .child(if open {
                         label.into_any_element()
                     } else {
-                        label.chars().next().unwrap_or('?').to_string().into_any_element()
+                        label
+                            .chars()
+                            .next()
+                            .unwrap_or('?')
+                            .to_string()
+                            .into_any_element()
                     })
             })
             .collect::<Vec<_>>();
@@ -179,7 +236,14 @@ impl Shell {
                     }))
                     .motion("save-motion")
                     .transition(Transition::spring(Spring::snappy()))
-                    .while_hovered(|s| s.shadow(vec![wgpui::BoxShadow { color: Hsla { a: 0.35, ..DANGER }, offset: point(px(0.), px(0.)), blur_radius: px(22.), spread_radius: px(0.) }]))
+                    .while_hovered(|s| {
+                        s.shadow(vec![wgpui::BoxShadow {
+                            color: Hsla { a: 0.35, ..DANGER },
+                            offset: point(px(0.), px(0.)),
+                            blur_radius: px(22.),
+                            spread_radius: px(0.),
+                        }])
+                    })
                     .while_pressed(|s| s.opacity(0.8))
                     // Shake plays on mount (harmless) and replates on every
                     // false -> true edge of the condition.
