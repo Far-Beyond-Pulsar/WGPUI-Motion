@@ -150,7 +150,6 @@ impl Charts {
 
         div()
             .w_full()
-            .h(px(200.))
             .rounded_lg()
             .bg(SURFACE)
             .p_4()
@@ -162,23 +161,32 @@ impl Charts {
                 let height = 24. + value * 144.;
                 let hot = value > 0.75;
 
+                // Static full-height cell pins the bar's base; only the
+                // inner bar's height animates.
                 div()
-                    .id(("bar", i))
+                    .id(("cell", i))
                     .flex_1()
-                    .h(px(height))
-                    .rounded_t_sm()
-                    .bg(if hot { ACCENT } else { SURFACE_HI })
-                    .overflow_hidden()
-                    .motion(("bar-motion", i))
-                    // Bouncy spring sells "live data".
-                    .transition(Transition::token(MotionToken::SpatialNormal))
-                    // Entrance: grow in with a stagger.
-                    .enter(|s| s.h(px(6.)).opacity(0.))
-                    .base(|s| s.opacity(1.))
-                    .delay(presets::stagger(i, 35.ms()))
-                    .timeline(presets::fade_in(300.ms()))
-                    .while_hovered(|s| s.bg(Hsla { h: 0.48, ..ACCENT }))
-                    .child(div())
+                    .h(px(168.))
+                    .flex()
+                    .items_end()
+                    .child(
+                        div()
+                            .id(("bar", i))
+                            .w_full()
+                            .h(px(height))
+                            .rounded_t_sm()
+                            .bg(if hot { ACCENT } else { SURFACE_HI })
+                            .overflow_hidden()
+                            .motion(("bar-motion", i))
+                            // Bouncy spring sells "live data".
+                            .transition(Transition::token(MotionToken::SpatialNormal))
+                            // Entrance: grow in with a stagger.
+                            .enter(|s| s.h(px(6.)).opacity(0.))
+                            .base(|s| s.opacity(1.))
+                            .delay(presets::stagger(i, 35.ms()))
+                            .timeline(presets::fade_in(300.ms()))
+                            .while_hovered(|s| s.bg(Hsla { h: 0.48, ..ACCENT })),
+                    )
             }))
     }
 

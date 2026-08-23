@@ -334,10 +334,13 @@ impl Dashboard {
                     .gap_3()
                     .overflow_hidden()
                     .motion(("stat-motion", row))
-                    .enter(|s| s.opacity(0.).mt(px(14.)))
-                    .base(|s| s.opacity(1.).mt(px(0.)))
+                    // Entrance is opacity+blur only: a margin-based slide
+                    // would translate the whole card — and every bar base
+                    // inside it — during the stagger.
+                    .enter(|s| s.opacity(0.).blur(6.))
+                    .base(|s| s.opacity(1.).blur(0.))
                     .delay(presets::stagger(row, 70.ms()))
-                    .timeline(presets::slide_up(380.ms()))
+                    .timeline(presets::pop_in(420.ms()))
                     .transition(Transition::token(MotionToken::EffectsNormal))
                     .while_hovered(|s| s.mt(px(-2.)))
                     .child(
@@ -347,23 +350,34 @@ impl Dashboard {
                             .whitespace_nowrap()
                             .child(*title),
                     )
+                    // Track of fixed height; each cell is full-height and
+                    // bottom-aligned, pinning its bar's base. Only the inner
+                    // bar's `height` animates, so bottom edges never move.
                     .child(div().flex().items_end().gap_1p5().h(px(40.)).children(
                         data.into_iter().enumerate().map(|(i, v)| {
                             div()
-                                .id(("stat-bar", row * 10 + i))
+                                .id(("cell", row * 10 + i))
                                 .flex_1()
-                                .h(relative(v.max(0.08)))
-                                .rounded_t_sm()
-                                .bg(Hsla {
-                                    h: accent_hue,
-                                    s: 0.65,
-                                    l: 0.58,
-                                    a: 1.,
-                                })
-                                .motion(("stat-bar-motion", row * 10 + i))
-                                // Bars spring to their new value.
-                                .transition(Transition::spring(Spring::snappy()))
-                                .while_hovered(|s| s.opacity(0.8))
+                                .h_full()
+                                .flex()
+                                .items_end()
+                                .child(
+                                    div()
+                                        .id(("stat-bar", row * 10 + i))
+                                        .w_full()
+                                        .h(relative(v.max(0.08)))
+                                        .rounded_t_sm()
+                                        .bg(Hsla {
+                                            h: accent_hue,
+                                            s: 0.65,
+                                            l: 0.58,
+                                            a: 1.,
+                                        })
+                                        .motion(("stat-bar-motion", row * 10 + i))
+                                        // Bars spring to their new value.
+                                        .transition(Transition::spring(Spring::snappy()))
+                                        .while_hovered(|s| s.opacity(0.8)),
+                                )
                         }),
                     ))
                     .child(
