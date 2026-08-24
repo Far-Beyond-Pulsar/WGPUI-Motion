@@ -158,7 +158,9 @@ impl Charts {
             .items_end()
             .gap_2()
             .children(data.into_iter().enumerate().map(|(i, value)| {
-                let height = 24. + value * 144.;
+                // Whole-pixel heights + `.snap_px()` keep every edge on an
+                // exact pixel boundary for the whole animation.
+                let height = (24. + value * 144.).round();
                 let hot = value > 0.75;
 
                 // Static full-height cell pins the bar's base; only the
@@ -178,6 +180,7 @@ impl Charts {
                             .bg(if hot { ACCENT } else { SURFACE_HI })
                             .overflow_hidden()
                             .motion(("bar-motion", i))
+                            .snap_px()
                             // Bouncy spring sells "live data".
                             .transition(Transition::token(MotionToken::SpatialNormal))
                             // Entrance: grow in with a stagger.

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use wgpui::{
     App, Application, Bounds, Hsla, IntoElement, ParentElement, Render, Styled, Window,
-    WindowBounds, WindowOptions, div, point, prelude::*, px, relative, size,
+    WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 use wgpui_motion::prelude::*;
 
@@ -76,6 +76,9 @@ const CARD_SHADOW: wgpui::BoxShadow = wgpui::BoxShadow {
 };
 
 const FEED_CAP: usize = 5;
+/// Stat-bar track height in logical px. Bars are sized in whole pixels
+/// against this so animated edges never land on fractional coordinates.
+const TRACK_H: f32 = 40.;
 
 struct Event {
     id: u64,
@@ -152,6 +155,9 @@ impl Dashboard {
         cx.notify();
     }
 
+    /// Kick off the feed loop exactly once. With `WGPUI_MOTION_AUTO_DEMO=1`
+    /// the stats also shuffle themselves and the app quits after ~10 s so the
+    /// demo can run unattended (and be probed via `WGPUI_MOTION_DEBUG`).
     fn ensure_feeding(&mut self, cx: &mut wgpui::Context<Self>) {
         if self.feeding {
             return;
@@ -163,12 +169,31 @@ impl Dashboard {
             self.push_event_quiet();
         }
 
+        let auto_demo = std::env::var("WGPUI_MOTION_AUTO_DEMO").is_ok();
+
         cx.spawn(async move |this, cx| {
+            let mut elapsed = Duration::ZERO;
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(2400))
                     .await;
-                let _ = this.update(cx, |this, cx| this.push_event(cx));
+                elapsed += Duration::from_millis(2400);
+                let quit = auto_demo && elapsed >= Duration::from_secs(10);
+                let _ = this.update(cx, |this, cx| {
+                    this.push_event(cx);
+                    if auto_demo {
+                        for row in 0..3 {
+                            for col in 0..4 {
+                                this.stats[row][col] = 0.15 + this.rng() * 0.85;
+                            }
+                        }
+                    }
+                    if quit {
+                        cx.quit();
+                    } else {
+                        cx.notify();
+                    }
+                });
             }
         })
         .detach();
@@ -321,6 +346,9 @@ impl Dashboard {
                 let data = self.stats[row];
                 let unit = units[row];
                 let accent_hue = [0.56, 0.44, 0.11][row];
+                // Map a 0..1 value onto the fixed-height track in whole
+                // pixels; `snap_px` keeps mid-flight values integral too.
+                let bar_px = |v: f32| (v.clamp(0.06, 1.) * TRACK_H).round().max(2.);
 
                 div()
                     .id(("stat", row))
@@ -352,8 +380,11 @@ impl Dashboard {
                     )
                     // Track of fixed height; each cell is full-height and
                     // bottom-aligned, pinning its bar's base. Only the inner
-                    // bar's `height` animates, so bottom edges never move.
-                    .child(div().flex().items_end().gap_1p5().h(px(40.)).children(
+                    // bar's `height` animates, and in whole pixels (with
+                    // `.snap_px()` rounding mid-flight values) so the layout
+                    // engine's position/size rounding can never make the
+                    // bottom edge flip between adjacent pixels.
+                    .child(div().flex().items_end().gap_1p5().h(px(TRACK_H)).children(
                         data.into_iter().enumerate().map(|(i, v)| {
                             div()
                                 .id(("cell", row * 10 + i))
@@ -365,7 +396,7 @@ impl Dashboard {
                                     div()
                                         .id(("stat-bar", row * 10 + i))
                                         .w_full()
-                                        .h(relative(v.max(0.08)))
+                                        .h(px(bar_px(v)))
                                         .rounded_t_sm()
                                         .bg(Hsla {
                                             h: accent_hue,
@@ -374,6 +405,7 @@ impl Dashboard {
                                             a: 1.,
                                         })
                                         .motion(("stat-bar-motion", row * 10 + i))
+                                        .snap_px()
                                         // Bars spring to their new value.
                                         .transition(Transition::spring(Spring::snappy()))
                                         .while_hovered(|s| s.opacity(0.8)),

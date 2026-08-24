@@ -124,33 +124,72 @@ impl Render for Modals {
         let sheet_visible = self.sheet_mounted;
         let sheet_leaving = self.sheet_leaving;
 
+        // Page content lives in its own layer and NEVER changes size when a
+        // dialog mounts — overlays are absolute siblings on top, so mounting
+        // or removing them cannot displace the centered flow (the classic
+        // justify_center recenter-jump).
         div()
             .id("root")
             .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_3()
+            .relative()
             .bg(SURFACE)
             .text_color(TEXT)
             .font_family(".SystemUIFont")
             .child(
                 div()
-                    .text_xl()
-                    .font_weight(wgpui::FontWeight::BOLD)
-                    .child("Modals & presence"),
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(wgpui::FontWeight::BOLD)
+                            .child("Modals & presence"),
+                    )
+                    .child(
+                        div().text_sm().text_color(MUTED).child(
+                            "Entrances play on mount; exits keep the element mounted until settled.",
+                        ),
+                    )
+                    .child(self.launch_button("Open dialog", false, cx))
+                    .child(self.launch_button("Open bottom sheet", true, cx)),
             )
-            .child(
-                div().text_sm().text_color(MUTED).child(
-                    "Entrances play on mount; exits keep the element mounted until settled.",
-                ),
-            )
-            .child(self.launch_button("Open dialog", false, cx))
-            .child(self.launch_button("Open bottom sheet", true, cx))
-            .children(dialog_visible.then(|| self.scrim(dialog_leaving, cx)))
-            .children(dialog_visible.then(|| self.dialog(dialog_leaving, cx)))
-            .children(sheet_visible.then(|| self.sheet(sheet_leaving, cx)))
+            // Overlay layers: mounted/unmounted freely, layout-inert.
+            .children(dialog_visible.then(|| {
+                div()
+                    .id("dialog-layer")
+                    .absolute()
+                    .inset_0()
+                    .child(self.scrim(dialog_leaving, cx))
+                    .child(
+                        // Centering wrapper for the card; the card's entrance
+                        // margin shifts inside this wrapper only.
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(self.dialog(dialog_leaving, cx)),
+                    )
+            }))
+            .children(sheet_visible.then(|| {
+                // Full-screen clipping layer pinned to the bottom: the
+                // sheet's margin offset genuinely pushes it offscreen here,
+                // so the slide-up entrance reads correctly.
+                div()
+                    .id("sheet-layer")
+                    .absolute()
+                    .inset_0()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .child(self.sheet(sheet_leaving, cx))
+            }))
     }
 }
 

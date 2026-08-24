@@ -141,6 +141,15 @@ Every shadow in the list has its own address. Shadows beyond the base style's li
 .shadow_at(1, |s| s.alpha(0.55).blur(48.))
 ```
 
+### Pixel-snapped box animation
+
+Animating a box through fractional heights can shimmer at the edges — the layout engine rounds position and size independently, so a nominally anchored edge (a chart bar's baseline) flips between adjacent pixels while the value slides through fractions. `.snap_px()` rounds every animated position/layout/spacing value to whole logical pixels each frame; combined with integer-pixel targets, edges stay on exact pixel boundaries for the entire animation:
+
+```rust
+.h(px((value * TRACK_H).round()))   // integer targets …
+.motion(("bar", i)).snap_px()       // … and integral mid-flight values
+```
+
 ### Gradient-aware interpolation
 
 Gradients decompose fully: per-stop colors, stop positions and the linear-gradient angle are independent animation targets:
@@ -277,7 +286,7 @@ cargo run --example modals
 # ...and so on
 ```
 
-The gallery also supports `WGPUI_MOTION_AUTO_DEMO=1` (self-driving toggles for screenshots/tests) and `WGPUI_MOTION_DEBUG=1` (per-frame value probe on stderr).
+The gallery and dashboard support `WGPUI_MOTION_AUTO_DEMO=1` (self-driving toggles/shuffles; the dashboard quits after ~10 s so it can run unattended). Two stderr probes exist for debugging: `WGPUI_MOTION_DEBUG=1` prints one animated value per frame per element, and `WGPUI_MOTION_BOUNDS=<substring>` prints the painted bounds of matching motion elements — ground truth when distinguishing layout issues from render issues.
 
 ## Testing
 

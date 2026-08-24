@@ -112,6 +112,11 @@ struct MotionState {
     previous_displayed_values: ValueMap,
     frame_delta: Duration,
     playback: Option<(TimelineEffect, bool)>,
+    /// Final pose of the last completed finite timeline, applied every frame
+    /// (fill-forwards). Without it, a timeline that ends somewhere other than
+    /// the natural target — a countdown bar at width 0, for example — snaps
+    /// back to the target the instant its effect stops running.
+    playback_hold: ValueMap,
     last_replay_cond: Option<bool>,
     last_tick: Instant,
     /// The view that owns this element — the ticker notifies it to keep
@@ -134,6 +139,7 @@ impl MotionState {
             previous_displayed_values: ValueMap::new(),
             frame_delta: Duration::ZERO,
             playback: None,
+            playback_hold: ValueMap::new(),
             last_replay_cond: None,
             last_tick: now,
             owner: None,
@@ -173,6 +179,7 @@ impl MotionState {
             }
         }
         let timing = transition.timing_for(channel);
+        let retired: Vec<Scalar> = subset.iter().map(|(scalar, _)| scalar).collect();
         let to_params = Params::from_values(subset);
 
         let effect: Box<dyn Effect> = match timing.spring {
@@ -205,6 +212,45 @@ impl MotionState {
             effect,
             fresh: true,
         });
+
+        // A newly spawned effect takes ownership of its scalars: retire them
+        // from any timeline fill-forward hold so the hold can never resurrect
+        // stale values over a deliberate retarget (e.g. a variant dimming an
+        // element whose entrance timeline finished at full opacity).
+        if !retired.is_empty() {
+            let mut hold = std::mem::take(&mut self.playback_hold);
+            hold.remove_all(&retired);
+            self.playback_hold = hold;
+        }
+    }
+}
+
+/// Round every animated *length* (position/layout/spacing channel) in `out`
+/// to whole logical pixels. Colors, opacity and other unitless channels are
+/// untouched; fraction-unit values are left alone because the engine cannot
+/// know their resolved container size.
+///
+/// Used by [`Motion::snap_px`] to eliminate sub-pixel edge shimmer: when a
+/// box animates through fractional heights, the renderer's independent
+/// rounding of position and size can make a nominally anchored edge flip
+/// between adjacent pixels every frame. Keeping the animated values
+/// themselves integral makes rounding an identity, so edges stay put.
+fn snap_length_pixels(out: &mut ValueMap) {
+    let snapped: Vec<(Scalar, crate::value::Value)> = out
+        .iter()
+        .map(|(scalar, mut value)| {
+            if matches!(
+                scalar.channel(),
+                Channel::Position | Channel::Layout | Channel::Spacing
+            ) && value.unit == crate::value::Unit::Px
+            {
+                value.amount = value.amount.round();
+            }
+            (scalar, value)
+        })
+        .collect();
+    for (scalar, value) in snapped {
+        out.set(scalar, value);
     }
 }
 
@@ -228,6 +274,7 @@ pub struct Motion<E> {
     exiting: Option<bool>,
     on_exit_complete: Option<NotifyFn>,
     on_settle: Option<NotifyFn>,
+    snap_px: bool,
 }
 
 impl<E> Motion<E>
@@ -251,6 +298,7 @@ where
             exiting: None,
             on_exit_complete: None,
             on_settle: None,
+            snap_px: false,
         }
     }
 
@@ -385,6 +433,20 @@ where
     /// transitions completing; see [`Motion::on_exit_complete`] for exits.
     pub fn on_settle(mut self, f: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
         self.on_settle = Some(Rc::new(f));
+        self
+    }
+
+    /// Round animated lengths (position/layout/spacing) to whole logical
+    /// pixels every frame.
+    ///
+    /// Sub-pixel box animation can shimmer at the edges: the layout engine
+    /// rounds position and size, and while a value slides through fractions
+    /// the two roundings recompose per frame, making a nominally anchored
+    /// edge flip between adjacent pixels. Snapping keeps every written value
+    /// integral, so edges stay put — ideal for charts, meters and progress
+    /// bars. Pair with integer-pixel targets for a fully crisp result.
+    pub fn snap_px(mut self) -> Self {
+        self.snap_px = true;
         self
     }
 }
@@ -537,6 +599,7 @@ where
         let exiting_cond = self.exiting;
         let on_exit_complete = self.on_exit_complete.clone();
         let on_settle = self.on_settle.clone();
+        let snap_px = self.snap_px;
 
         crate::ticker::ensure_started(cx);
 
@@ -597,6 +660,9 @@ where
 
                 if let Some(timeline) = &timeline {
                     st.playback = Some((TimelineEffect::new(timeline.clone()), true));
+                    // A fresh timeline owns the composed look from its first
+                    // sample; any previous fill-forward hold is stale now.
+                    st.playback_hold = ValueMap::new();
                 }
             } else {
                 for (channel, scalars) in changed_channels(&st.prev_targets, &target_values) {
@@ -612,6 +678,7 @@ where
                     && let Some(timeline) = &timeline
                 {
                     st.playback = Some((TimelineEffect::new(timeline.clone()), true));
+                    st.playback_hold = ValueMap::new();
                 }
                 st.last_replay_cond = Some(cond);
             }
@@ -622,8 +689,15 @@ where
             st.frame_delta = dt;
             st.previous_displayed_values = st.displayed_values.clone();
 
+            // 3. Compose this frame's animated values. Precedence matters:
+            // the held final pose of a finished finite timeline applies
+            // first, running channel effects override it on shared scalars,
+            // and an active timeline tops everything it touches.
             let mut frame_out = ValueMap::new();
             let mut animating = false;
+
+            frame_out.extend(&st.playback_hold);
+
             let mut finished = Vec::new();
             for (index, running) in st.running.iter_mut().enumerate() {
                 if running.fresh {
@@ -647,16 +721,28 @@ where
             if let Some((playback, active)) = &mut st.playback
                 && *active
             {
-                if playback.tick(dt, &mut frame_out) == Progress::Active {
+                let mut playback_out = ValueMap::new();
+                if playback.tick(dt, &mut playback_out) == Progress::Active {
+                    frame_out.extend(&playback_out);
                     animating = true;
                 } else {
                     *active = false;
+                    // Fill-forwards: a finite timeline's final pose keeps
+                    // applying after it finishes (until replayed or
+                    // replaced), matching CSS `animation-fill-mode: forwards`.
+                    st.playback_hold = playback_out;
+                    frame_out.extend(&st.playback_hold);
                 }
             }
 
             let animating_now = animating
                 || !st.running.is_empty()
                 || st.playback.as_ref().is_some_and(|(_, active)| *active);
+
+            // 3a. Optional per-frame pixel snapping of animated lengths.
+            if snap_px {
+                snap_length_pixels(&mut frame_out);
+            }
 
             // 3b. Exit lifecycle: arm on the leaving edge, fire completion
             // callbacks once everything has settled. Callbacks are deferred
@@ -733,12 +819,27 @@ where
         &mut self,
         _global_id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         element: &mut Self::RequestLayoutState,
         _prepaint_state: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        // Layout probe: `WGPUI_MOTION_BOUNDS=<substring>` prints the painted
+        // bounds of matching motion elements every frame — ground truth for
+        // debugging layout-vs-render discrepancies.
+        if let Ok(filter) = std::env::var("WGPUI_MOTION_BOUNDS")
+            && !filter.is_empty()
+            && format!("{:?}", self.id).contains(&filter)
+        {
+            let id = &self.id;
+            let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            eprintln!(
+                "[motion-bounds] id={id:?} x={x:.2} y={y:.2} w={w:.2} h={h:.3} bottom={:.3}",
+                y + h
+            );
+        }
         element.paint(window, cx);
     }
 }
@@ -762,7 +863,77 @@ impl<T: IntoElement + 'static> MotionExt for T {}
 
 #[cfg(test)]
 mod tests {
-    use super::ExitWatch;
+    use super::{ExitWatch, snap_length_pixels};
+    use crate::value::{Unit, Value, ValueMap};
+
+    #[test]
+    fn snap_rounds_px_lengths_only() {
+        let mut out = ValueMap::new();
+        // px lengths in snapped channels -> rounded
+        out.set(
+            crate::value::Scalar::Size(crate::value::Axis::Vertical),
+            Value::px(16.8),
+        );
+        out.set(
+            crate::value::Scalar::Margin(crate::value::Edge::Top),
+            Value::px(-4.5),
+        );
+        // fraction lengths are left alone (container size unknown here)
+        out.set(
+            crate::value::Scalar::Size(crate::value::Axis::Horizontal),
+            Value::fraction(0.42),
+        );
+        // opacity/colors share the px unit but must never be snapped
+        out.set(crate::value::Scalar::Opacity, Value::px(0.35));
+        out.set(
+            crate::value::Scalar::Color(
+                crate::value::ColorSlot::Background,
+                crate::value::ColorChannel::Hue,
+            ),
+            Value::px(0.55),
+        );
+
+        snap_length_pixels(&mut out);
+
+        assert_eq!(
+            out.get(crate::value::Scalar::Size(crate::value::Axis::Vertical)),
+            Some(Value::px(17.))
+        );
+        assert_eq!(
+            out.get(crate::value::Scalar::Margin(crate::value::Edge::Top)),
+            Some(Value::px(-5.))
+        );
+        assert_eq!(
+            out.get(crate::value::Scalar::Size(crate::value::Axis::Horizontal)),
+            Some(Value {
+                unit: Unit::Fraction,
+                amount: 0.42
+            })
+        );
+        assert_eq!(
+            out.get(crate::value::Scalar::Opacity),
+            Some(Value::px(0.35))
+        );
+        assert_eq!(
+            out.get(crate::value::Scalar::Color(
+                crate::value::ColorSlot::Background,
+                crate::value::ColorChannel::Hue
+            )),
+            Some(Value::px(0.55))
+        );
+    }
+
+    #[test]
+    fn snap_is_noop_on_integral_values() {
+        let mut out = ValueMap::new();
+        out.set(
+            crate::value::Scalar::Inset(crate::value::Edge::Left),
+            Value::px(12.),
+        );
+        let before = out.clone();
+        snap_length_pixels(&mut out);
+        assert_eq!(out, before);
+    }
 
     fn watch(events: &[(bool, Option<bool>)]) -> Vec<(bool, bool)> {
         let mut w = ExitWatch::default();

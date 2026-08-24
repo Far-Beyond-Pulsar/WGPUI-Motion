@@ -68,6 +68,7 @@ const NAV_ITEMS: [&str; 6] = [
 struct Shell {
     sidebar_open: bool,
     save_failed: bool,
+    selected: usize,
 }
 
 impl Default for Shell {
@@ -75,6 +76,7 @@ impl Default for Shell {
         Self {
             sidebar_open: true,
             save_failed: false,
+            selected: 0,
         }
     }
 }
@@ -83,6 +85,7 @@ impl Render for Shell {
     fn render(&mut self, _window: &mut Window, cx: &mut wgpui::Context<Self>) -> impl IntoElement {
         let open = self.sidebar_open;
         let failed = self.save_failed;
+        let selected = self.selected;
 
         div()
             .id("root")
@@ -91,7 +94,7 @@ impl Render for Shell {
             .bg(BG)
             .text_color(TEXT)
             .font_family(".SystemUIFont")
-            .child(self.sidebar(open))
+            .child(self.sidebar(open, selected, cx))
             .child(
                 div()
                     .id("main")
@@ -120,11 +123,18 @@ impl Render for Shell {
 }
 
 impl Shell {
-    fn sidebar(&self, open: bool) -> impl IntoElement {
+    fn sidebar(
+        &self,
+        open: bool,
+        selected: usize,
+        cx: &mut wgpui::Context<Self>,
+    ) -> impl IntoElement {
         let items = NAV_ITEMS
             .into_iter()
             .enumerate()
             .map(|(i, label)| {
+                let is_selected = i == selected;
+
                 div()
                     .id(("nav", i))
                     .flex()
@@ -134,7 +144,10 @@ impl Shell {
                     .px_3()
                     .text_sm()
                     .cursor_pointer()
-                    .on_click(|_, _, _| {})
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected = i;
+                        cx.notify();
+                    }))
                     .motion(("nav-motion", i))
                     // Staggered entrance: each row slides up a beat later.
                     .delay(presets::stagger(i, 45.ms()))
@@ -146,7 +159,15 @@ impl Shell {
                             ..ACCENT_DIM
                         })
                     })
-                    .while_hovered(|s| s.bg(ACCENT_DIM))
+                    // Selection is a persistent accent wash; hover brightens
+                    // on top of it.
+                    .variant_when(is_selected, |s| s.bg(ACCENT_DIM))
+                    .while_hovered(move |s| {
+                        s.bg(Hsla {
+                            l: if is_selected { 0.26 } else { 0.18 },
+                            ..ACCENT_DIM
+                        })
+                    })
                     .variant_when(open, |s| s.w(px(200.)))
                     .variant_when(!open, |s| s.w(px(44.)))
                     .child(if open {
@@ -188,7 +209,10 @@ impl Shell {
                     .bg(SURFACE)
                     .text_xs()
                     .cursor_pointer()
-                    .on_click(|_, _, _| {})
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.sidebar_open = !this.sidebar_open;
+                        cx.notify();
+                    }))
                     .motion("toggle")
                     .duration(120.ms())
                     .while_hovered(|s| s.bg(ACCENT_DIM))
