@@ -11,8 +11,8 @@ mod shared;
 mod shell;
 
 use wgpui::{
-    prelude::*, App, Application, Bounds, IntoElement, Render, ScrollHandle, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    App, Application, Bounds, IntoElement, Render, ScrollHandle, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, size,
 };
 
 pub struct Story {

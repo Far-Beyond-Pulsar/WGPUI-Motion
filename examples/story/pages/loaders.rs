@@ -3,14 +3,12 @@
 
 use std::time::Duration;
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{
     AnyElement, Hsla, IntoElement, ParentElement, Styled, div, gradient_color_stop,
-    linear_gradient, point, prelude::*, px, relative,
+    linear_gradient, prelude::*, px, relative,
 };
 use wgpui_motion::prelude::*;
-
-pub struct LoadersState;
 
 pub fn page(story: &mut Story, _cx: &mut wgpui::Context<Story>) -> AnyElement {
     let _ = story;
@@ -25,7 +23,11 @@ pub fn page(story: &mut Story, _cx: &mut wgpui::Context<Story>) -> AnyElement {
             .child(row("typing dots", "phase-shifted opacity loops", dots()))
             .child(row("sweep", "alternate margin ping-pong", sweep()))
             .child(row("skeleton", "breathing surface pulse", skeleton()))
-            .child(row("determinate", "back_out overshoot + glow bloom", progress())),
+            .child(row(
+                "determinate",
+                "back_out overshoot + glow bloom",
+                progress(),
+            )),
     )
     .into_any_element()
 }
@@ -90,7 +92,13 @@ fn sweep() -> impl IntoElement {
                 .rounded_full()
                 .bg(linear_gradient(
                     90.,
-                    gradient_color_stop(Hsla { a: 0.05, ..shared::ACCENT }, 0.),
+                    gradient_color_stop(
+                        Hsla {
+                            a: 0.05,
+                            ..shared::ACCENT
+                        },
+                        0.,
+                    ),
                     gradient_color_stop(shared::ACCENT, 1.),
                 ))
                 .motion("load-sweeper-motion")
@@ -123,22 +131,26 @@ fn skeleton() -> impl IntoElement {
                 .flex()
                 .gap_2()
                 .items_center()
-                .child(div().w(px(28.)).h(px(28.)).rounded_full().bg(shared::SURFACE_HI))
                 .child(
-                    div().flex_1().flex().flex_col().gap_1p5().children(
-                        [0.85, 0.55].into_iter().enumerate().map(|(i, w)| {
-                            div()
-                                .id(("sk-line", i as u64))
-                                .h(px(7.))
-                                .rounded_full()
-                                .w(relative(w))
-                                .bg(shared::SURFACE_HI)
-                                .motion(("sk-line-motion", i as u64))
-                                .delay(presets::stagger(i, 120.ms()))
-                                .timeline(breathing())
-                        }),
-                    ),
-                ),
+                    div()
+                        .w(px(28.))
+                        .h(px(28.))
+                        .rounded_full()
+                        .bg(shared::SURFACE_HI),
+                )
+                .child(div().flex_1().flex().flex_col().gap_1p5().children(
+                    [0.85, 0.55].into_iter().enumerate().map(|(i, w)| {
+                        div()
+                            .id(("sk-line", i as u64))
+                            .h(px(7.))
+                            .rounded_full()
+                            .w(relative(w))
+                            .bg(shared::SURFACE_HI)
+                            .motion(("sk-line-motion", i as u64))
+                            .delay(presets::stagger(i, 120.ms()))
+                            .timeline(breathing())
+                    }),
+                )),
         )
         .child(
             div()
@@ -152,8 +164,6 @@ fn skeleton() -> impl IntoElement {
                 .timeline(breathing()),
         )
 }
-
-
 
 fn progress() -> impl IntoElement {
     div()

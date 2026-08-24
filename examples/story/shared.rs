@@ -1,30 +1,99 @@
 //! Shared palette and layout helpers for the story demo.
 
-use wgpui::{prelude::*, Hsla, IntoElement, ParentElement, Styled, div, point, px};
+use wgpui::{Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
-pub const BG: Hsla = Hsla { h: 0.62, s: 0.30, l: 0.06, a: 1. };
-pub const RAIL: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.09, a: 1. };
-pub const SURFACE: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. };
-pub const SURFACE_HI: Hsla = Hsla { h: 0.62, s: 0.28, l: 0.16, a: 1. };
-pub const FIELD_BG: Hsla = Hsla { h: 0.62, s: 0.24, l: 0.085, a: 1. };
-pub const ACCENT: Hsla = Hsla { h: 0.56, s: 0.72, l: 0.60, a: 1. };
-pub const ACCENT_DIM: Hsla = Hsla { h: 0.56, s: 0.45, l: 0.22, a: 1. };
-pub const OK: Hsla = Hsla { h: 0.36, s: 0.60, l: 0.52, a: 1. };
-pub const WARN: Hsla = Hsla { h: 0.11, s: 0.85, l: 0.58, a: 1. };
-pub const DANGER: Hsla = Hsla { h: 0.99, s: 0.65, l: 0.55, a: 1. };
-pub const TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
-pub const MUTED: Hsla = Hsla { h: 0., s: 0., l: 0.70, a: 0.55 };
+pub const BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.30,
+    l: 0.06,
+    a: 1.,
+};
+pub const RAIL: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.09,
+    a: 1.,
+};
+pub const SURFACE: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.105,
+    a: 1.,
+};
+pub const SURFACE_HI: Hsla = Hsla {
+    h: 0.62,
+    s: 0.28,
+    l: 0.16,
+    a: 1.,
+};
+pub const FIELD_BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.24,
+    l: 0.085,
+    a: 1.,
+};
+pub const ACCENT: Hsla = Hsla {
+    h: 0.56,
+    s: 0.72,
+    l: 0.60,
+    a: 1.,
+};
+pub const ACCENT_DIM: Hsla = Hsla {
+    h: 0.56,
+    s: 0.45,
+    l: 0.22,
+    a: 1.,
+};
+pub const OK: Hsla = Hsla {
+    h: 0.36,
+    s: 0.60,
+    l: 0.52,
+    a: 1.,
+};
+pub const WARN: Hsla = Hsla {
+    h: 0.11,
+    s: 0.85,
+    l: 0.58,
+    a: 1.,
+};
+pub const DANGER: Hsla = Hsla {
+    h: 0.99,
+    s: 0.65,
+    l: 0.55,
+    a: 1.,
+};
+pub const TEXT: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.93,
+    a: 1.,
+};
+pub const MUTED: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.70,
+    a: 0.55,
+};
 
 pub const CARD_SHADOW: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.55 },
+    color: Hsla {
+        h: 0.62,
+        s: 0.5,
+        l: 0.02,
+        a: 0.55,
+    },
     offset: point(px(0.), px(6.)),
     blur_radius: px(18.),
     spread_radius: px(0.),
 };
 
 /// A titled section card used across every page.
-pub fn section(title: &'static str, subtitle: &'static str, content: impl IntoElement) -> wgpui::Div {
+pub fn section(
+    title: &'static str,
+    subtitle: &'static str,
+    content: impl IntoElement,
+) -> wgpui::Div {
     div()
         .rounded_lg()
         .bg(SURFACE)
@@ -107,7 +176,10 @@ pub fn code_block(lines: &[&str]) -> wgpui::Div {
         .rounded_md()
         .bg(Hsla { l: 0.03, ..BG })
         .border_1()
-        .border_color(Hsla { l: 0.14, ..SURFACE_HI })
+        .border_color(Hsla {
+            l: 0.14,
+            ..SURFACE_HI
+        })
         .p_3()
         .flex()
         .flex_col()

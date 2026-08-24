@@ -1,7 +1,7 @@
 //! Gesture springs: hover lift, press squash, and momentum through
 //! interruptions.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{AnyElement, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
@@ -78,7 +78,7 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .duration(130.ms())
                         .while_hovered(|s| s.opacity(0.9))
                         .while_pressed(|s| s.opacity(0.72)),
-                    )
+                )
                 .child(
                     div().relative().h(px(36.)).flex_1().max_w(px(420.)).child(
                         div()
@@ -97,5 +97,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 ),
         ));
 
-    shared::section("Springs", "Physical springs with real velocity state.", body).into_any_element()
+    shared::section(
+        "Springs",
+        "Physical springs with real velocity state.",
+        body,
+    )
+    .into_any_element()
 }

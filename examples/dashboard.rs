@@ -76,6 +76,8 @@ const CARD_SHADOW: wgpui::BoxShadow = wgpui::BoxShadow {
 };
 
 const FEED_CAP: usize = 5;
+/// Space between activity rows, carried by the rows themselves.
+const FEED_SPACING: f32 = 6.;
 /// Stat-bar track height in logical px. Bars are sized in whole pixels
 /// against this so animated edges never land on fractional coordinates.
 const TRACK_H: f32 = 40.;
@@ -501,11 +503,12 @@ impl Dashboard {
                 .items_center()
                 .motion(("event-motion", id))
                 .transition(Transition::token(MotionToken::SpatialNormal))
-                .enter(|s| s.opacity(0.).mt(px(26.)))
-                .base(|s| s.opacity(1.).mt(px(0.)))
+                // Spacing rides on the row so exits reclaim every pixel.
+                .enter(|s| s.opacity(0.).mt(px(26.)).mb(px(FEED_SPACING)))
+                .base(|s| s.opacity(1.).mt(px(0.)).mb(px(FEED_SPACING)))
                 .delay(presets::stagger(i.min(FEED_CAP), 50.ms()))
                 .timeline(presets::slide_up(300.ms()))
-                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-5.)))
+                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-4.)).mb(px(0.)))
                 .on_exit_complete(cx.listener(move |this, _: &(), _, cx| {
                     this.events.retain(|e| e.id != id);
                     cx.notify();
@@ -548,7 +551,7 @@ impl Dashboard {
             .flex_col()
             .gap_2()
             .child(self.refresh_row(cx))
-            .child(div().flex().flex_col().gap_1p5().children(rows))
+            .child(div().flex().flex_col().children(rows))
     }
 }
 

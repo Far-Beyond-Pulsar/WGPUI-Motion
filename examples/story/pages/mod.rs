@@ -6,8 +6,8 @@
 
 pub mod buttons;
 pub mod cards;
-pub mod charts;
 pub mod channels;
+pub mod charts;
 pub mod curves;
 pub mod gradients;
 pub mod inputs;
@@ -53,6 +53,7 @@ pub const PAGES: [(&str, &str); 20] = [
 
 /// All page states in one bundle; constructed once, so each page keeps its
 /// state while you wander between pages.
+#[derive(Default)]
 pub struct PageStates {
     pub transitions: transitions::TransitionsState,
     pub springs: springs::SpringsState,
@@ -72,31 +73,6 @@ pub struct PageStates {
     pub gradients: gradients::GradientsState,
     pub theme: theme::ThemeState,
     pub tokens: tokens::TokensState,
-}
-
-impl Default for PageStates {
-    fn default() -> Self {
-        Self {
-            transitions: Default::default(),
-            springs: Default::default(),
-            channels: Default::default(),
-            curves: Default::default(),
-            timelines: Default::default(),
-            buttons: Default::default(),
-            inputs: Default::default(),
-            lists: Default::default(),
-            toasts: Default::default(),
-            modals: Default::default(),
-            navigation: Default::default(),
-            cards: Default::default(),
-            charts: Default::default(),
-            physics: Default::default(),
-            shadows: Default::default(),
-            gradients: Default::default(),
-            theme: Default::default(),
-            tokens: Default::default(),
-        }
-    }
 }
 
 /// Render the active page. Each arm forwards the matching state slice.

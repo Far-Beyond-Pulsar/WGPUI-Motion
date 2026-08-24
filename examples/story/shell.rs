@@ -1,8 +1,8 @@
 //! The application shell: collapsible scrolling sidebar with a spring
 //! selection indicator, and the scrolling content panel.
 
-use crate::{pages, shared, Story};
-use wgpui::{prelude::*, AnyElement, ClickEvent, Hsla, IntoElement, Styled, div, px};
+use crate::{Story, pages, shared};
+use wgpui::{AnyElement, ClickEvent, Hsla, IntoElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 /// Row pitch of sidebar entries — the indicator animates across this.
@@ -212,8 +212,7 @@ impl Story {
             .min_w_0()
             .child(self.header(active, title, subtitle))
             // Content region: scroll container + overlay scrollbar.
-            .child(
-                div().relative().flex_1().min_h_0().children(vec![
+            .child(div().relative().flex_1().min_h_0().children(vec![
                     div()
                         .id("page-scroll")
                         .absolute()
@@ -225,40 +224,34 @@ impl Story {
                         .into_any_element(),
                     crate::scrollbar::vertical_scrollbar(&self.content_scroll, 6., 100)
                         .into_any_element(),
-                ]),
-            )
+                ]))
     }
 
-    fn header(&self, index: usize, title: &'static str, subtitle: &'static str) -> impl IntoElement {
-        div()
-            .h(px(60.))
-            .flex()
-            .items_center()
-            .px_6()
-            .child(
-                div()
-                    .id(("header", index as u64))
-                    .motion(("header-motion", index as u64))
-                    .duration(200.ms())
-                    .curve(ease_out())
-                    .enter(|s| s.opacity(0.).mt(px(6.)))
-                    .base(|s| s.opacity(1.).mt(px(0.)))
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_base()
-                            .font_weight(wgpui::FontWeight::BOLD)
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(shared::MUTED)
-                            .child(subtitle),
-                    ),
-            )
+    fn header(
+        &self,
+        index: usize,
+        title: &'static str,
+        subtitle: &'static str,
+    ) -> impl IntoElement {
+        div().h(px(60.)).flex().items_center().px_6().child(
+            div()
+                .id(("header", index as u64))
+                .motion(("header-motion", index as u64))
+                .duration(200.ms())
+                .curve(ease_out())
+                .enter(|s| s.opacity(0.).mt(px(6.)))
+                .base(|s| s.opacity(1.).mt(px(0.)))
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_base()
+                        .font_weight(wgpui::FontWeight::BOLD)
+                        .child(title),
+                )
+                .child(div().text_xs().text_color(shared::MUTED).child(subtitle)),
+        )
     }
 
     fn page_body(&mut self, cx: &mut wgpui::Context<Self>) -> impl IntoElement {

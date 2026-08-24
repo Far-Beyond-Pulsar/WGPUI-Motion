@@ -1,10 +1,8 @@
 //! Layered elevation: multi-shadow addressing, glow growth, and a
 //! three-level elevation picker.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -15,7 +13,12 @@ pub struct ShadowsState {
 }
 
 const BASE: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.55 },
+    color: Hsla {
+        h: 0.62,
+        s: 0.5,
+        l: 0.02,
+        a: 0.55,
+    },
     offset: point(px(0.), px(4.)),
     blur_radius: px(10.),
     spread_radius: px(0.),
@@ -41,22 +44,36 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     // Elevation presets for shadow[0]: crisp → soft → high.
     let base_shadow = match elevation {
         0 => BASE,
-        1 => wgpui::BoxShadow { offset: point(px(0.), px(8.)), blur_radius: px(20.), ..BASE },
-        _ => wgpui::BoxShadow { offset: point(px(0.), px(14.)), blur_radius: px(34.), ..BASE },
+        1 => wgpui::BoxShadow {
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(20.),
+            ..BASE
+        },
+        _ => wgpui::BoxShadow {
+            offset: point(px(0.), px(14.)),
+            blur_radius: px(34.),
+            ..BASE
+        },
     };
 
     // shadow[1]: colored glow that grows from nothing.
     let mut shadows = vec![base_shadow];
     shadows.push(if glow {
         wgpui::BoxShadow {
-            color: Hsla { a: 0.5, ..shared::ACCENT },
+            color: Hsla {
+                a: 0.5,
+                ..shared::ACCENT
+            },
             offset: point(px(0.), px(2.)),
             blur_radius: px(28.),
             spread_radius: px(2.),
         }
     } else {
         wgpui::BoxShadow {
-            color: Hsla { a: 0.0, ..shared::ACCENT },
+            color: Hsla {
+                a: 0.0,
+                ..shared::ACCENT
+            },
             offset: point(px(0.), px(0.)),
             blur_radius: px(0.),
             spread_radius: px(0.),
@@ -72,7 +89,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         }
     } else {
         wgpui::BoxShadow {
-            color: Hsla { h: 0.36, s: 0.60, l: 0.52, a: 0.0 },
+            color: Hsla {
+                h: 0.36,
+                s: 0.60,
+                l: 0.52,
+                a: 0.0,
+            },
             offset: point(px(0.), px(0.)),
             blur_radius: px(0.),
             spread_radius: px(0.),
@@ -125,14 +147,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                     let shadows = shadows.clone();
                     move |s| s.shadow(shadows.clone())
                 })
-                .child(
-                    div().text_sm().text_color(shared::MUTED).child(format!(
-                        "box_shadow[0] elev {} · [1] glow {} · [2] ring {}",
-                        ["crisp", "soft", "high"][elevation],
-                        if glow { "on" } else { "off" },
-                        if ring { "on" } else { "off" },
-                    )),
-                ),
+                .child(div().text_sm().text_color(shared::MUTED).child(format!(
+                    "box_shadow[0] elev {} · [1] glow {} · [2] ring {}",
+                    ["crisp", "soft", "high"][elevation],
+                    if glow { "on" } else { "off" },
+                    if ring { "on" } else { "off" },
+                ))),
         )
         .child(shared::section(
             "Ambient pulse",

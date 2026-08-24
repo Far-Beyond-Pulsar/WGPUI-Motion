@@ -1,20 +1,50 @@
 //! Landing page: what the library is, how to read the tour.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 const FEATURES: [(&str, &str, usize); 8] = [
-    ("Implicit transitions", "Change styles; everything tweens. CSS mental model, zero animation code.", 1),
-    ("Springs", "Real velocity state — interrupt mid-flight and momentum carries.", 2),
-    ("Channels", "Layout in 140ms while colors drift for 900ms.", 3),
-    ("Curves", "31 named easings + arbitrary cubic-bezier + closures.", 4),
-    ("Timelines", "@keyframes with hold/wrap/alternate semantics.", 5),
-    ("Presence", "Exit animations that keep elements mounted until settled.", 10),
-    ("Sub-field targets", "One corner, one edge, one color channel, one shadow, one gradient stop.", 16),
-    ("Design tokens", "Seven named feels shared across an app like color tokens.", 19),
+    (
+        "Implicit transitions",
+        "Change styles; everything tweens. CSS mental model, zero animation code.",
+        1,
+    ),
+    (
+        "Springs",
+        "Real velocity state — interrupt mid-flight and momentum carries.",
+        2,
+    ),
+    (
+        "Channels",
+        "Layout in 140ms while colors drift for 900ms.",
+        3,
+    ),
+    (
+        "Curves",
+        "31 named easings + arbitrary cubic-bezier + closures.",
+        4,
+    ),
+    (
+        "Timelines",
+        "@keyframes with hold/wrap/alternate semantics.",
+        5,
+    ),
+    (
+        "Presence",
+        "Exit animations that keep elements mounted until settled.",
+        10,
+    ),
+    (
+        "Sub-field targets",
+        "One corner, one edge, one color channel, one shadow, one gradient stop.",
+        16,
+    ),
+    (
+        "Design tokens",
+        "Seven named feels shared across an app like color tokens.",
+        19,
+    ),
 ];
 
 pub fn page(story: &mut Story, _cx: &mut wgpui::Context<Story>) -> AnyElement {
@@ -50,28 +80,30 @@ pub fn page(story: &mut Story, _cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .child("A complete motion system for WGPUI"),
                 )
                 .child(
-                    div().text_sm().text_color(shared::MUTED).max_w(px(560.)).child(
-                        "Implicit CSS-style transitions, physical springs, keyframe timelines \
+                    div()
+                        .text_sm()
+                        .text_color(shared::MUTED)
+                        .max_w(px(560.))
+                        .child(
+                            "Implicit CSS-style transitions, physical springs, keyframe timelines \
                          and gesture variants — rebuilt as a modular effects architecture. \
                          Every demo on this tour is live: click things, hover things, break \
                          animations mid-flight.",
-                    ),
+                        ),
                 ),
         )
-        .child(
-            shared::code_block(&[
-                "use wgpui_motion::prelude::*;",
-                "",
-                "// That's the whole animation:",
-                "div()",
-                "    .id(\"panel\")",
-                "    .motion(\"panel\")",
-                "    .duration(240.ms())",
-                "    .curve(ease_out())",
-                "    .variant_when(open,  |s| s.w(relative(0.35)))",
-                "    .variant_when(!open, |s| s.w(px(48.)))",
-            ]),
-        )
+        .child(shared::code_block(&[
+            "use wgpui_motion::prelude::*;",
+            "",
+            "// That's the whole animation:",
+            "div()",
+            "    .id(\"panel\")",
+            "    .motion(\"panel\")",
+            "    .duration(240.ms())",
+            "    .curve(ease_out())",
+            "    .variant_when(open,  |s| s.w(relative(0.35)))",
+            "    .variant_when(!open, |s| s.w(px(48.)))",
+        ]))
         .child(
             div()
                 .text_sm()
@@ -83,7 +115,12 @@ pub fn page(story: &mut Story, _cx: &mut wgpui::Context<Story>) -> AnyElement {
         .into_any_element()
 }
 
-fn feature_card(index: usize, title: &'static str, body: &'static str, target: usize) -> impl IntoElement {
+fn feature_card(
+    index: usize,
+    title: &'static str,
+    body: &'static str,
+    target: usize,
+) -> impl IntoElement {
     let accent = [shared::ACCENT, shared::OK, shared::WARN, shared::DANGER][index % 4];
 
     div()
@@ -100,11 +137,7 @@ fn feature_card(index: usize, title: &'static str, body: &'static str, target: u
         .delay(presets::stagger(index, 40.ms()))
         .timeline(presets::slide_up(320.ms()))
         .transition(Transition::token(MotionToken::SpatialNormal))
-        .while_hovered(|s| {
-            s.mt(px(-2.))
-                .bg(shared::SURFACE_HI)
-                .shadow(vec![lifted()])
-        })
+        .while_hovered(|s| s.mt(px(-2.)).bg(shared::SURFACE_HI).shadow(vec![lifted()]))
         .while_pressed(|s| s.opacity(0.85).mt(px(0.)))
         .child(
             div()
@@ -135,7 +168,6 @@ fn lifted() -> wgpui::BoxShadow {
         spread_radius: px(0.),
     }
 }
-
 
 fn page_name(target: usize) -> &'static str {
     crate::pages::PAGES

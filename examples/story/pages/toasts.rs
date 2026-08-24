@@ -3,10 +3,8 @@
 
 use std::time::Duration;
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -60,10 +58,10 @@ impl ToastsState {
             body: body.to_owned(),
             leaving: false,
         });
-        if self.toasts.iter().filter(|t| !t.leaving).count() > 3 {
-            if let Some(old) = self.toasts.iter_mut().find(|t| !t.leaving) {
-                old.leaving = true;
-            }
+        if self.toasts.iter().filter(|t| !t.leaving).count() > 3
+            && let Some(old) = self.toasts.iter_mut().find(|t| !t.leaving)
+        {
+            old.leaving = true;
         }
     }
 
@@ -116,7 +114,8 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .w(px(320.))
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        // No container gap: spacing rides on each card so
+                        // exits reclaim it (see lists page note).
                         .children(cards),
                 ),
             ),
@@ -138,10 +137,10 @@ fn toast_card(toast: &Toast, cx: &mut wgpui::Context<Story>) -> AnyElement {
         .overflow_hidden()
         .motion(("toast-motion", id))
         .transition(Transition::token(MotionToken::SpatialNormal))
-        .enter(|s| s.mt(px(80.)).opacity(0.))
-        .base(|s| s.mt(px(0.)).opacity(1.))
+        .enter(|s| s.mt(px(80.)).opacity(0.).mb(px(6.)))
+        .base(|s| s.mt(px(0.)).opacity(1.).mb(px(6.)))
         .timeline(presets::slide_up(340.ms()))
-        .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-8.)))
+        .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-4.)).mb(px(0.)))
         .on_exit_complete(cx.listener(move |this, _: &(), _, cx| {
             this.pages.toasts.toasts.retain(|t| t.id != id);
             cx.notify();

@@ -50,6 +50,8 @@ const MUTED: Hsla = Hsla {
     l: 0.70,
     a: 0.55,
 };
+/// Space between rows, carried by the rows themselves so exits reclaim it.
+const SPACING: f32 = 6.;
 
 struct Item {
     id: u64,
@@ -139,7 +141,7 @@ impl Render for Lists {
                     .gap_4()
                     .child(self.header())
                     .child(self.controls(cx))
-                    .child(div().flex().flex_col().gap_2().children(self.rows(cx))),
+                    .child(div().flex().flex_col().children(self.rows(cx))),
             )
     }
 }
@@ -229,12 +231,12 @@ impl Lists {
                 .motion(("row-motion", id))
                 .transition(Transition::token(MotionToken::SpatialNormal))
                 // Staggered entrance from below.
-                .enter(|s| s.opacity(0.).mt(px(20.)))
-                .base(|s| s.opacity(1.).mt(px(0.)))
+                .enter(|s| s.opacity(0.).mt(px(20.)).mb(px(SPACING)))
+                .base(|s| s.opacity(1.).mt(px(0.)).mb(px(SPACING)))
                 .timeline(presets::slide_up(300.ms()))
                 .delay(presets::stagger(index.min(8), 40.ms()))
                 // Collapse on removal; removed from the model on completion.
-                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-6.)))
+                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-4.)).mb(px(0.)))
                 .on_exit_complete(cx.listener(move |this, _: &(), _, cx| {
                     this.items.retain(|i| i.id != id);
                     cx.notify();

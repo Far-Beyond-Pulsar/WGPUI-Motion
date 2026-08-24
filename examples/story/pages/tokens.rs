@@ -1,9 +1,7 @@
 //! Design tokens: every MotionToken shuttling the same dot, side by side.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, IntoElement, ParentElement, Styled, div, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -58,8 +56,17 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         "Design tokens",
         "Seven named feels. Launch them together and compare character.",
         div().flex().flex_col().gap_4().children(vec![
-            shared::chip("tokens-launch", if launched { "← return" } else { "launch all →" }, launched, launch)
-                .into_any_element(),
+            shared::chip(
+                "tokens-launch",
+                if launched {
+                    "← return"
+                } else {
+                    "launch all →"
+                },
+                launched,
+                launch,
+            )
+            .into_any_element(),
             div()
                 .flex()
                 .flex_col()
@@ -97,7 +104,12 @@ fn token_row(index: usize, launched: bool) -> impl IntoElement {
                         .text_color(shared::TEXT)
                         .child(NAMES[index]),
                 )
-                .child(div().text_xs().text_color(shared::MUTED).child(NOTES[index])),
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(shared::MUTED)
+                        .child(NOTES[index]),
+                ),
         )
         .child(
             div()

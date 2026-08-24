@@ -5,7 +5,7 @@
 //! position tracks the scroll offset; clicking the track pages toward the
 //! click point. The bar hides itself when the content fits.
 
-use wgpui::{prelude::*, Hsla, MouseDownEvent, MouseButton, div, px};
+use wgpui::{Hsla, MouseButton, MouseDownEvent, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 const TRACK_W: f32 = 8.;
@@ -20,11 +20,17 @@ fn track_color() -> Hsla {
 }
 
 fn thumb_color() -> Hsla {
-    Hsla { a: 0.45, ..crate::shared::ACCENT }
+    Hsla {
+        a: 0.45,
+        ..crate::shared::ACCENT
+    }
 }
 
 fn thumb_hover_color() -> Hsla {
-    Hsla { a: 0.75, ..crate::shared::ACCENT }
+    Hsla {
+        a: 0.75,
+        ..crate::shared::ACCENT
+    }
 }
 
 /// Build an overlaying vertical scrollbar for `handle`.
@@ -32,7 +38,11 @@ fn thumb_hover_color() -> Hsla {
 /// Place it as the last child of a `relative()` wrapper that also contains
 /// the scrolling container. `insets` shrink the track away from the wrapper's
 /// top/bottom edges; `key` disambiguates multiple bars on one page.
-pub fn vertical_scrollbar(handle: &wgpui::ScrollHandle, insets: f32, key: u64) -> impl wgpui::IntoElement {
+pub fn vertical_scrollbar(
+    handle: &wgpui::ScrollHandle,
+    insets: f32,
+    key: u64,
+) -> impl wgpui::IntoElement {
     let bounds = handle.bounds();
     let container_h = f32::from(bounds.size.height);
     let max = f32::from(handle.max_offset().height);
@@ -69,11 +79,8 @@ pub fn vertical_scrollbar(handle: &wgpui::ScrollHandle, insets: f32, key: u64) -
             if len <= 0. {
                 return;
             }
-            let frac = ((f32::from(event.position.y)
-                - f32::from(b.top())
-                - insets)
-                / len)
-                .clamp(0., 1.);
+            let frac =
+                ((f32::from(event.position.y) - f32::from(b.top()) - insets) / len).clamp(0., 1.);
             let viewport = f32::from(b.size.height);
             let target = frac * (max + viewport) - viewport / 2.;
             click_handle.set_offset(wgpui::point(px(0.), px(-target.clamp(0., max))));

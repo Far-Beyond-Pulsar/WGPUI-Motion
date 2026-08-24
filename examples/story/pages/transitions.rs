@@ -1,9 +1,7 @@
 //! Implicit CSS-style transitions: change styles, everything tweens.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px, relative,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px, relative};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -49,25 +47,27 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                     .items_center()
                     .gap_2()
                     .child(chip_row(alt, on_chip))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(shared::MUTED)
-                            .child(if alt {
-                                "padding 12 · radius 10"
-                            } else {
-                                "padding 6 · radius 20"
-                            }),
-                    ),
+                    .child(div().text_xs().text_color(shared::MUTED).child(if alt {
+                        "padding 12 · radius 10"
+                    } else {
+                        "padding 6 · radius 20"
+                    })),
             ))
             .into_any_element()
     };
 
-    shared::section("Transitions", "Interrupt freely — retargets restart from the displayed value.", toggle)
-        .into_any_element()
+    shared::section(
+        "Transitions",
+        "Interrupt freely — retargets restart from the displayed value.",
+        toggle,
+    )
+    .into_any_element()
 }
 
-fn toggle_button(open: bool, on_click: impl Fn(&wgpui::ClickEvent, &mut wgpui::Window, &mut wgpui::App) + 'static) -> impl IntoElement {
+fn toggle_button(
+    open: bool,
+    on_click: impl Fn(&wgpui::ClickEvent, &mut wgpui::Window, &mut wgpui::App) + 'static,
+) -> impl IntoElement {
     div()
         .id("trans-toggle")
         .w(px(150.))
@@ -95,27 +95,32 @@ fn animated_panel(open: bool) -> impl IntoElement {
         .items_center()
         .px_4()
         .overflow_hidden()
-        .bg(Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. })
+        .bg(Hsla {
+            h: 0.62,
+            s: 0.26,
+            l: 0.105,
+            a: 1.,
+        })
         .motion("trans-panel-motion")
         // Geometry moves fast; background color drifts slowly.
         .transition(Transition::new(320.ms()).colors(Duration::from_millis(700)))
-        .variant_when(open, |s| s.w(relative(1.)).bg(shared::ACCENT_DIM).rounded(px(12.)))
+        .variant_when(open, |s| {
+            s.w(relative(1.)).bg(shared::ACCENT_DIM).rounded(px(12.))
+        })
         .variant_when(!open, |s| {
             s.w(relative(0.14)).bg(shared::SURFACE_HI).rounded(px(24.))
         })
-        .child(
-            div()
-                .text_sm()
-                .whitespace_nowrap()
-                .child(if open {
-                    "width · radius and background animate independently"
-                } else {
-                    ""
-                }),
-        )
+        .child(div().text_sm().whitespace_nowrap().child(if open {
+            "width · radius and background animate independently"
+        } else {
+            ""
+        }))
 }
 
-fn chip_row(alt: bool, on_chip: impl Fn(&wgpui::ClickEvent, &mut wgpui::Window, &mut wgpui::App) + 'static) -> impl IntoElement {
+fn chip_row(
+    alt: bool,
+    on_chip: impl Fn(&wgpui::ClickEvent, &mut wgpui::Window, &mut wgpui::App) + 'static,
+) -> impl IntoElement {
     div()
         .id("trans-chip")
         .px_4()
@@ -129,7 +134,9 @@ fn chip_row(alt: bool, on_chip: impl Fn(&wgpui::ClickEvent, &mut wgpui::Window, 
         .motion("trans-chip-motion")
         .duration(200.ms())
         .when(alt, |m| m.variant_when(true, |s| s.p_3().rounded(px(10.))))
-        .unless(alt, |m| m.variant_when(true, |s| s.p_1p5().rounded(px(20.))))
+        .unless(alt, |m| {
+            m.variant_when(true, |s| s.p_1p5().rounded(px(20.)))
+        })
         .while_hovered(|s| s.bg(shared::ACCENT_DIM))
         .child("click to reflow me")
 }

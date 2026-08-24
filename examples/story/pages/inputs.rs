@@ -3,10 +3,8 @@
 
 use std::time::Duration;
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default, PartialEq, Clone, Copy)]
@@ -26,14 +24,24 @@ pub struct InputsState {
 }
 
 const CRISP_SHADOW: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.45 },
+    color: Hsla {
+        h: 0.62,
+        s: 0.5,
+        l: 0.02,
+        a: 0.45,
+    },
     offset: point(px(0.), px(2.)),
     blur_radius: px(6.),
     spread_radius: px(0.),
 };
 
 const RING_OFF: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.56, s: 0.72, l: 0.60, a: 1. },
+    color: Hsla {
+        h: 0.56,
+        s: 0.72,
+        l: 0.60,
+        a: 1.,
+    },
     offset: point(px(0.), px(0.)),
     blur_radius: px(0.),
     spread_radius: px(0.),
@@ -80,7 +88,9 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             st.submit = Submit::Success;
             cx.notify();
             cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(1800)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(1800))
+                    .await;
                 let _ = this.update(cx, |this, cx| {
                     this.pages.inputs.submit = Submit::Idle;
                     this.pages.inputs.filled = false;
@@ -93,7 +103,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
 
     let floating = focused || filled;
     let hue = 0.36 - st.strength as f32 * 0.08;
-    let seg_color = Hsla { h: hue, s: 0.65, l: 0.52, a: 1. };
+    let seg_color = Hsla {
+        h: hue,
+        s: 0.65,
+        l: 0.52,
+        a: 1.,
+    };
     let strength = st.strength;
 
     let body = div()
@@ -118,7 +133,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                     s.bg(shared::SURFACE_HI).shadow(vec![
                         CRISP_SHADOW,
                         wgpui::BoxShadow {
-                            color: Hsla { a: 0.45, ..RING_OFF.color },
+                            color: Hsla {
+                                a: 0.45,
+                                ..RING_OFF.color
+                            },
                             offset: RING_OFF.offset,
                             blur_radius: px(14.),
                             spread_radius: px(1.),
@@ -137,7 +155,11 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .transition(Transition::token(MotionToken::EffectsFast))
                         .variant_when(!floating, |s| s.text_size(px(14.)).mt(px(15.)))
                         .variant_when(floating, |s| s.text_size(px(10.)).mt(px(6.)))
-                        .text_color(if floating { shared::ACCENT } else { shared::MUTED })
+                        .text_color(if floating {
+                            shared::ACCENT
+                        } else {
+                            shared::MUTED
+                        })
                         .child("PROJECT NAME"),
                 )
                 .child(
@@ -148,7 +170,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .items_center()
                         .h(px(20.))
                         .child(if filled {
-                            div().text_sm().text_color(shared::TEXT).child("nebula-renderer")
+                            div()
+                                .text_sm()
+                                .text_color(shared::TEXT)
+                                .child("nebula-renderer")
                         } else {
                             div().child("")
                         })
@@ -182,25 +207,19 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .items_center()
                 .gap_3()
                 .child(shared::chip("cycle", "cycle load", false, cycle_strength))
-                .child(
+                .child(div().flex_1().flex().gap_1().children((0..4).map(move |i| {
                     div()
+                        .id(("meter-seg", i as u64))
+                        .h(px(6.))
                         .flex_1()
-                        .flex()
-                        .gap_1()
-                        .children((0..4).map(move |i| {
-                            div()
-                                .id(("meter-seg", i as u64))
-                                .h(px(6.))
-                                .flex_1()
-                                .rounded_full()
-                                .bg(shared::FIELD_BG)
-                                .overflow_hidden()
-                                .motion(("meter-seg-motion", i as u64))
-                                .duration(260.ms())
-                                .curve(back_out())
-                                .variant_when(i < strength, move |s| s.bg(seg_color))
-                        })),
-                )
+                        .rounded_full()
+                        .bg(shared::FIELD_BG)
+                        .overflow_hidden()
+                        .motion(("meter-seg-motion", i as u64))
+                        .duration(260.ms())
+                        .curve(back_out())
+                        .variant_when(i < strength, move |s| s.bg(seg_color))
+                })))
                 .child(
                     div()
                         .w(px(48.))

@@ -1,10 +1,8 @@
 //! Card interactions: hover lift with layered glow, expandable card,
 //! selectable grid.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -14,14 +12,24 @@ pub struct CardsState {
 }
 
 const BASE_SHADOW: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.55 },
+    color: Hsla {
+        h: 0.62,
+        s: 0.5,
+        l: 0.02,
+        a: 0.55,
+    },
     offset: point(px(0.), px(6.)),
     blur_radius: px(16.),
     spread_radius: px(0.),
 };
 
 const GLOW_OFF: wgpui::BoxShadow = wgpui::BoxShadow {
-    color: Hsla { h: 0.56, s: 0.72, l: 0.60, a: 0.0 },
+    color: Hsla {
+        h: 0.56,
+        s: 0.72,
+        l: 0.60,
+        a: 0.0,
+    },
     offset: point(px(0.), px(0.)),
     blur_radius: px(0.),
     spread_radius: px(0.),
@@ -56,7 +64,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 s.mt(px(-3.)).shadow(vec![
                     BASE_SHADOW,
                     wgpui::BoxShadow {
-                        color: Hsla { a: 0.35, ..GLOW_OFF.color },
+                        color: Hsla {
+                            a: 0.35,
+                            ..GLOW_OFF.color
+                        },
                         offset: point(px(0.), px(4.)),
                         blur_radius: px(26.),
                         spread_radius: px(2.),
@@ -101,6 +112,7 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         "Expandable",
         "Height, radii and detail-row stagger all retarget together.",
         div()
+            .id("story-expand-card")
             .w_full()
             .rounded_lg()
             .bg(shared::SURFACE_HI)
@@ -123,35 +135,39 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                             .font_weight(wgpui::FontWeight::SEMIBOLD)
                             .child("Session details"),
                     )
-                    .child(
-                        div()
-                            .ml_auto()
-                            .text_xs()
-                            .text_color(shared::MUTED)
-                            .child(if expanded { "collapse ▲" } else { "expand ▼" }),
-                    ),
+                    .child(div().ml_auto().text_xs().text_color(shared::MUTED).child(
+                        if expanded {
+                            "collapse ▲"
+                        } else {
+                            "expand ▼"
+                        },
+                    )),
             )
             .children(expanded.then(|| {
                 div().px_4().pb_4().flex().flex_col().gap_2().children(
-                    [("Device", "RTX 4090 · 24 GB"), ("Driver", "571.42"), ("Uptime", "3h 12m")]
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, (k, v))| {
-                            div()
-                                .id(("exp-row", i as u64))
-                                .flex()
-                                .justify_between()
-                                .rounded_md()
-                                .bg(shared::SURFACE)
-                                .px_3()
-                                .py_2()
-                                .motion(("exp-row-motion", i as u64))
-                                .delay(presets::stagger(i, 60.ms()))
-                                .timeline(presets::slide_up(240.ms()))
-                                .duration(120.ms())
-                                .child(div().text_xs().text_color(shared::MUTED).child(k))
-                                .child(div().text_xs().child(v))
-                        }),
+                    [
+                        ("Device", "RTX 4090 · 24 GB"),
+                        ("Driver", "571.42"),
+                        ("Uptime", "3h 12m"),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (k, v))| {
+                        div()
+                            .id(("exp-row", i as u64))
+                            .flex()
+                            .justify_between()
+                            .rounded_md()
+                            .bg(shared::SURFACE)
+                            .px_3()
+                            .py_2()
+                            .motion(("exp-row-motion", i as u64))
+                            .delay(presets::stagger(i, 60.ms()))
+                            .timeline(presets::slide_up(240.ms()))
+                            .duration(120.ms())
+                            .child(div().text_xs().text_color(shared::MUTED).child(k))
+                            .child(div().text_xs().child(v))
+                    }),
                 )
             })),
     );
@@ -168,7 +184,11 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .w(px(120.))
                 .h(px(52.))
                 .rounded_md()
-                .bg(if on { shared::SURFACE_HI } else { shared::SURFACE })
+                .bg(if on {
+                    shared::SURFACE_HI
+                } else {
+                    shared::SURFACE
+                })
                 .shadow(vec![if on {
                     wgpui::BoxShadow {
                         blur_radius: px(10.),
@@ -206,12 +226,26 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         div().flex().flex_wrap().gap_2().children(grid_rows),
     );
 
-    div().flex().flex_col().gap_4().children(vec![lift_card.into_any_element(), expandable.into_any_element(), grid.into_any_element()]).into_any_element()
+    div()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .children(vec![
+            lift_card.into_any_element(),
+            expandable.into_any_element(),
+            grid.into_any_element(),
+        ])
+        .into_any_element()
 }
 
 fn shared_ring_color() -> wgpui::BoxShadow {
     wgpui::BoxShadow {
-        color: Hsla { h: 0.56, s: 0.72, l: 0.60, a: 0.6 },
+        color: Hsla {
+            h: 0.56,
+            s: 0.72,
+            l: 0.60,
+            a: 0.6,
+        },
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: px(0.),

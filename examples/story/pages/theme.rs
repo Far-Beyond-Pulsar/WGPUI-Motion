@@ -1,9 +1,7 @@
 //! Whole-palette theme morph, scoped to a demo frame.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -13,16 +11,56 @@ pub struct ThemeState {
 }
 
 // Dark palette.
-const DARK_BG: Hsla = Hsla { h: 0.62, s: 0.30, l: 0.06, a: 1. };
-const DARK_SURFACE: Hsla = Hsla { h: 0.62, s: 0.26, l: 0.105, a: 1. };
-const DARK_SURFACE_HI: Hsla = Hsla { h: 0.62, s: 0.28, l: 0.16, a: 1. };
-const DARK_TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
+const DARK_BG: Hsla = Hsla {
+    h: 0.62,
+    s: 0.30,
+    l: 0.06,
+    a: 1.,
+};
+const DARK_SURFACE: Hsla = Hsla {
+    h: 0.62,
+    s: 0.26,
+    l: 0.105,
+    a: 1.,
+};
+const DARK_SURFACE_HI: Hsla = Hsla {
+    h: 0.62,
+    s: 0.28,
+    l: 0.16,
+    a: 1.,
+};
+const DARK_TEXT: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.93,
+    a: 1.,
+};
 
 // Light palette — warm so hue drift is visible.
-const LIGHT_BG: Hsla = Hsla { h: 0.09, s: 0.35, l: 0.94, a: 1. };
-const LIGHT_SURFACE: Hsla = Hsla { h: 0.10, s: 0.40, l: 0.88, a: 1. };
-const LIGHT_SURFACE_HI: Hsla = Hsla { h: 0.11, s: 0.45, l: 0.82, a: 1. };
-const LIGHT_TEXT: Hsla = Hsla { h: 0.08, s: 0.45, l: 0.16, a: 1. };
+const LIGHT_BG: Hsla = Hsla {
+    h: 0.09,
+    s: 0.35,
+    l: 0.94,
+    a: 1.,
+};
+const LIGHT_SURFACE: Hsla = Hsla {
+    h: 0.10,
+    s: 0.40,
+    l: 0.88,
+    a: 1.,
+};
+const LIGHT_SURFACE_HI: Hsla = Hsla {
+    h: 0.11,
+    s: 0.45,
+    l: 0.82,
+    a: 1.,
+};
+const LIGHT_TEXT: Hsla = Hsla {
+    h: 0.08,
+    s: 0.45,
+    l: 0.16,
+    a: 1.,
+};
 
 pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     let st = &mut story.pages.theme;
@@ -43,7 +81,14 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         (DARK_BG, DARK_SURFACE, DARK_SURFACE_HI, DARK_TEXT)
     };
     let muted = if light {
-        Hsla { a: 0.75, ..Hsla { s: 0.25, l: 0.42, ..LIGHT_TEXT } }
+        Hsla {
+            a: 0.75,
+            ..Hsla {
+                s: 0.25,
+                l: 0.42,
+                ..LIGHT_TEXT
+            }
+        }
     } else {
         shared::MUTED
     };
@@ -99,18 +144,13 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                                 .child("Every surface tweens"),
                         )
                         .child(
-                            div().text_xs().text_color(muted).child(
-                                "hue wraps the shortest arc",
-                            ),
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("hue wraps the shortest arc"),
                         ),
                 )
-                .child(
-                    div()
-                        .w(px(180.))
-                        .h(px(10.))
-                        .rounded_full()
-                        .bg(accent),
-                )
+                .child(div().w(px(180.)).h(px(10.)).rounded_full().bg(accent))
                 .child(
                     div()
                         .flex()
@@ -120,7 +160,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                                 .w(px(26.))
                                 .h(px(26.))
                                 .rounded_full()
-                                .bg(Hsla { h: (st.accent_hue + off) % 1.0, ..accent })
+                                .bg(Hsla {
+                                    h: (st.accent_hue + off) % 1.0,
+                                    ..accent
+                                })
                                 .motion(("swatch", (off * 100.) as u64))
                                 .duration(700.ms())
                         })),
@@ -136,7 +179,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             div()
                 .flex()
                 .gap_2()
-                .child(shared::chip("theme-toggle", if light { "go dark" } else { "go light" }, light, toggle))
+                .child(shared::chip(
+                    "theme-toggle",
+                    if light { "go dark" } else { "go light" },
+                    light,
+                    toggle,
+                ))
                 .child(shared::chip("theme-spin", "spin accent ↻", false, spin)),
         )
         .child(shared::code_block(&[
@@ -150,6 +198,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             "// root.transition(Transition::new(160.ms()).colors(900.ms()))",
         ]));
 
-    shared::section("Theme", "One boolean flips the whole interface — implicitly.", body)
-        .into_any_element()
+    shared::section(
+        "Theme",
+        "One boolean flips the whole interface — implicitly.",
+        body,
+    )
+    .into_any_element()
 }

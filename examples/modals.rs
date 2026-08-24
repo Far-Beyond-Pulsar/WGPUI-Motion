@@ -149,11 +149,9 @@ impl Render for Modals {
                             .font_weight(wgpui::FontWeight::BOLD)
                             .child("Modals & presence"),
                     )
-                    .child(
-                        div().text_sm().text_color(MUTED).child(
-                            "Entrances play on mount; exits keep the element mounted until settled.",
-                        ),
-                    )
+                    .child(div().text_sm().text_color(MUTED).child(
+                        "Entrances play on mount; exits keep the element mounted until settled.",
+                    ))
                     .child(self.launch_button("Open dialog", false, cx))
                     .child(self.launch_button("Open bottom sheet", true, cx)),
             )

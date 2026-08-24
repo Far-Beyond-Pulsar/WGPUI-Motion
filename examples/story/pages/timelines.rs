@@ -1,10 +1,8 @@
 //! Keyframe timeline playground: loops, breathing glows, shake-on-demand,
 //! and a replayable pop-in.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -131,7 +129,12 @@ fn glow_card() -> impl IntoElement {
         .bg(shared::SURFACE_HI)
         .p_4()
         .shadow(vec![wgpui::BoxShadow {
-            color: Hsla { h: 0.56, s: 0.72, l: 0.6, a: 0.15 },
+            color: Hsla {
+                h: 0.56,
+                s: 0.72,
+                l: 0.6,
+                a: 0.15,
+            },
             offset: point(px(0.), px(0.)),
             blur_radius: px(14.),
             spread_radius: px(1.),

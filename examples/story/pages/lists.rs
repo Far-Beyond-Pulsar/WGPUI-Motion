@@ -1,10 +1,13 @@
 //! Animated list: staggered entrances, collapse exits, move wobble.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{
     AnyElement, ClickEvent, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px,
 };
 use wgpui_motion::prelude::*;
+
+/// Space between rows, carried by the rows themselves so exits can reclaim it.
+const SPACING: f32 = 6.;
 
 pub struct Item {
     id: u64,
@@ -100,13 +103,16 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .overflow_hidden()
                 .flex()
                 .items_center()
+                // Row spacing lives on the row itself (no container gap) so
+                // the exit collapse can reclaim every pixel it occupied —
+                // otherwise siblings jump when the invisible row unmounts.
                 .motion(("list-row-motion", id))
                 .transition(Transition::token(MotionToken::SpatialNormal))
-                .enter(|s| s.opacity(0.).mt(px(20.)))
-                .base(|s| s.opacity(1.).mt(px(0.)))
+                .enter(|s| s.opacity(0.).mt(px(20.)).mb(px(SPACING)))
+                .base(|s| s.opacity(1.).mt(px(0.)).mb(px(SPACING)))
                 .timeline(presets::slide_up(300.ms()))
                 .delay(presets::stagger(index.min(8), 40.ms()))
-                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-6.)))
+                .exit_when(leaving, |s| s.h(px(0.)).opacity(0.).mt(px(-4.)).mb(px(0.)))
                 .on_exit_complete(cx.listener(move |this, _: &(), _, cx| {
                     this.pages.lists.items.retain(|i| i.id != id);
                     cx.notify();
@@ -153,7 +159,7 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             .gap_4()
             .max_w(px(560.))
             .child(shared::chip("add-row", "+ add row", false, on_add))
-            .child(div().flex().flex_col().gap_2().children(rows)),
+            .child(div().flex().flex_col().children(rows)),
     )
     .into_any_element()
 }
@@ -174,22 +180,25 @@ fn swap(story: &mut Story, index: usize, delta: isize) {
 }
 
 fn badge(hue: f32, index: usize) -> impl IntoElement {
-    div()
-        .pl_3()
-        .child(
-            div()
-                .w(px(24.))
-                .h(px(24.))
-                .rounded_full()
-                .bg(Hsla { h: hue, s: 0.55, l: 0.42, a: 1. })
-                .text_xs()
-                .font_weight(wgpui::FontWeight::BOLD)
-                .text_color(shared::BG)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(format!("{}", index + 1)),
-        )
+    div().pl_3().child(
+        div()
+            .w(px(24.))
+            .h(px(24.))
+            .rounded_full()
+            .bg(Hsla {
+                h: hue,
+                s: 0.55,
+                l: 0.42,
+                a: 1.,
+            })
+            .text_xs()
+            .font_weight(wgpui::FontWeight::BOLD)
+            .text_color(shared::BG)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(format!("{}", index + 1)),
+    )
 }
 
 fn glyph(

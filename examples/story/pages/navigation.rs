@@ -1,7 +1,7 @@
 //! Navigation motion: spring-chasing tab indicator, segmented control,
 //! breadcrumbs.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
@@ -118,45 +118,48 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .child(label)
         }));
 
-    let breadcrumbs = div().flex().items_center().gap_1().children(
-        CRUMBS.into_iter().enumerate().flat_map(|(i, crumb_label)| {
-            let mut parts: Vec<AnyElement> = Vec::new();
-            if i > 0 {
+    let breadcrumbs =
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(CRUMBS.into_iter().enumerate().flat_map(|(i, crumb_label)| {
+                let mut parts: Vec<AnyElement> = Vec::new();
+                if i > 0 {
+                    parts.push(
+                        div()
+                            .px_1()
+                            .text_xs()
+                            .text_color(shared::MUTED)
+                            .child("/")
+                            .into_any_element(),
+                    );
+                }
+                let active = i == crumb;
+                let pick = cx.listener(move |this: &mut Story, _, _, cx| {
+                    this.pages.navigation.crumb = i;
+                    cx.notify();
+                });
                 parts.push(
                     div()
-                        .px_1()
+                        .id(("story-crumb", i as u64))
+                        .px_2p5()
+                        .py_1()
+                        .rounded_md()
                         .text_xs()
-                        .text_color(shared::MUTED)
-                        .child("/")
+                        .cursor_pointer()
+                        .on_click(pick)
+                        .motion(("story-crumb-motion", i as u64))
+                        .duration(150.ms())
+                        .variant_when(active, |s| s.bg(shared::ACCENT).text_color(shared::BG))
+                        .variant_when(!active, |s| s.text_color(shared::MUTED))
+                        .while_hovered(|s| s.bg(dim_accent(0.4)))
+                        .while_pressed(|s| s.opacity(0.75))
+                        .child(crumb_label)
                         .into_any_element(),
                 );
-            }
-            let active = i == crumb;
-            let pick = cx.listener(move |this: &mut Story, _, _, cx| {
-                this.pages.navigation.crumb = i;
-                cx.notify();
-            });
-            parts.push(
-                div()
-                    .id(("story-crumb", i as u64))
-                    .px_2p5()
-                    .py_1()
-                    .rounded_md()
-                    .text_xs()
-                    .cursor_pointer()
-                    .on_click(pick)
-                    .motion(("story-crumb-motion", i as u64))
-                    .duration(150.ms())
-                    .variant_when(active, |s| s.bg(shared::ACCENT).text_color(shared::BG))
-                    .variant_when(!active, |s| s.text_color(shared::MUTED))
-                    .while_hovered(|s| s.bg(dim_accent(0.4)))
-                    .while_pressed(|s| s.opacity(0.75))
-                    .child(crumb_label)
-                    .into_any_element(),
-            );
-            parts
-        }),
-    );
+                parts
+            }));
 
     let body = div()
         .flex()
@@ -181,7 +184,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
 }
 
 fn dim_accent(a: f32) -> Hsla {
-    Hsla { a, ..shared::ACCENT_DIM }
+    Hsla {
+        a,
+        ..shared::ACCENT_DIM
+    }
 }
 
 fn panel_for(tab: usize) -> impl IntoElement {
@@ -201,6 +207,9 @@ fn panel_for(tab: usize) -> impl IntoElement {
                 .p_5()
                 .text_sm()
                 .text_color(shared::MUTED)
-                .child(format!("{} settings — panels remount per tab, replaying their entrance.", TABS[tab])),
+                .child(format!(
+                    "{} settings — panels remount per tab, replaying their entrance.",
+                    TABS[tab]
+                )),
         )
 }

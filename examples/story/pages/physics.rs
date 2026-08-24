@@ -2,10 +2,8 @@
 
 use std::time::Duration;
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -34,31 +32,39 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         cx.notify();
     });
 
-    let races = RACERS.iter().copied().enumerate().map(|(i, (label, token))| {
-        div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(
-                div().w(px(104.)).text_xs().text_color(shared::MUTED).child(label),
-            )
-            .child(
-                div().w(px(300.)).h(px(24.)).relative().child(
+    let races = RACERS
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(i, (label, token))| {
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
                     div()
-                        .id(("race-dot", i as u64))
-                        .absolute()
-                        .top(px(5.))
-                        .left_0()
-                        .ml(if launched { px(270.) } else { px(0.) })
-                        .w(px(14.))
-                        .h(px(14.))
-                        .rounded_full()
-                        .bg(shared::ACCENT)
-                        .motion(("race-dot-motion", i as u64))
-                        .transition(Transition::token(token)),
-                ),
-            )
-    });
+                        .w(px(104.))
+                        .text_xs()
+                        .text_color(shared::MUTED)
+                        .child(label),
+                )
+                .child(
+                    div().w(px(300.)).h(px(24.)).relative().child(
+                        div()
+                            .id(("race-dot", i as u64))
+                            .absolute()
+                            .top(px(5.))
+                            .left_0()
+                            .ml(if launched { px(270.) } else { px(0.) })
+                            .w(px(14.))
+                            .h(px(14.))
+                            .rounded_full()
+                            .bg(shared::ACCENT)
+                            .motion(("race-dot-motion", i as u64))
+                            .transition(Transition::token(token)),
+                    ),
+                )
+        });
 
     let masses = [1., 4.].into_iter().enumerate().map(|(i, mass)| {
         div()
@@ -66,9 +72,11 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             .items_center()
             .gap_3()
             .child(
-                div().w(px(104.)).text_xs().text_color(shared::MUTED).child(
-                    format!("mass {mass:.0}"),
-                ),
+                div()
+                    .w(px(104.))
+                    .text_xs()
+                    .text_color(shared::MUTED)
+                    .child(format!("mass {mass:.0}")),
             )
             .child(
                 div().w(px(300.)).h(px(24.)).relative().child(
@@ -81,7 +89,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .w(px(14.))
                         .h(px(14.))
                         .rounded_full()
-                        .bg(Hsla { l: if i == 0 { 0.60 } else { 0.40 }, ..shared::ACCENT })
+                        .bg(Hsla {
+                            l: if i == 0 { 0.60 } else { 0.40 },
+                            ..shared::ACCENT
+                        })
                         .motion(("mass-dot-motion", i as u64))
                         .transition(Transition::spring(Spring::mass_spring(mass, 0.85, 240.))),
                 ),
@@ -95,7 +106,16 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             .flex()
             .flex_col()
             .gap_5()
-            .child(shared::chip("phys-launch", if launched { "← reverse" } else { "launch →" }, launched, toggle))
+            .child(shared::chip(
+                "phys-launch",
+                if launched {
+                    "← reverse"
+                } else {
+                    "launch →"
+                },
+                launched,
+                toggle,
+            ))
             .child(div().flex().flex_col().gap_3().children(races))
             .child(
                 div()
@@ -140,7 +160,10 @@ fn wander_stage(x: f32, y: f32) -> impl IntoElement {
                 .rounded_full()
                 .bg(shared::ACCENT)
                 .shadow(vec![wgpui::BoxShadow {
-                    color: Hsla { a: 0.35, ..shared::ACCENT },
+                    color: Hsla {
+                        a: 0.35,
+                        ..shared::ACCENT
+                    },
                     offset: point(px(0.), px(6.)),
                     blur_radius: px(16.),
                     spread_radius: px(0.),
@@ -156,18 +179,22 @@ fn ensure_wandering(story: &mut Story, cx: &mut wgpui::Context<Story>) {
     }
     story.pages.physics.wandering = true;
 
-    cx.spawn(async move |this, cx| loop {
-        cx.background_executor().timer(Duration::from_millis(1400)).await;
-        let _ = this.update(cx, |this, cx| {
-            let mut s = this.pages.physics.seed;
-            s ^= s << 13;
-            s ^= s >> 7;
-            s ^= s << 17;
-            this.pages.physics.seed = s;
-            this.pages.physics.chase_x = 8. + ((s >> 8) % 100) as f32 / 100. * 380.;
-            this.pages.physics.chase_y = 8. + ((s >> 24) % 100) as f32 / 100. * 120.;
-            cx.notify();
-        });
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(1400))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let mut s = this.pages.physics.seed;
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                this.pages.physics.seed = s;
+                this.pages.physics.chase_x = 8. + ((s >> 8) % 100) as f32 / 100. * 380.;
+                this.pages.physics.chase_y = 8. + ((s >> 24) % 100) as f32 / 100. * 120.;
+                cx.notify();
+            });
+        }
     })
     .detach();
 }

@@ -1,9 +1,7 @@
 //! Modals: full AnimatePresence lifecycle scoped to a stage.
 
-use crate::{shared, Story};
-use wgpui::{
-    AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px,
-};
+use crate::{Story, shared};
+use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, point, prelude::*, px};
 use wgpui_motion::prelude::*;
 
 #[derive(Default)]
@@ -53,15 +51,24 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 div()
                     .flex()
                     .gap_2()
-                    .child(shared::chip("open-dialog", "open dialog", d_open, open_dialog))
+                    .child(shared::chip(
+                        "open-dialog",
+                        "open dialog",
+                        d_open,
+                        open_dialog,
+                    ))
                     .child(shared::chip("open-sheet", "open sheet", s_open, open_sheet)),
             )
             .child(
                 // The demo stage acts as a mini-window.
                 shared::stage(340.)
-                    .child(div().p_4().text_xs().text_color(shared::MUTED).child(
-                        "page content — watch it stay perfectly still",
-                    ))
+                    .child(
+                        div()
+                            .p_4()
+                            .text_xs()
+                            .text_color(shared::MUTED)
+                            .child("page content — watch it stay perfectly still"),
+                    )
                     .children(d_open.then(|| {
                         div()
                             .id("dialog-layer")
@@ -94,9 +101,22 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     .into_any_element()
 }
 
-fn scrim(leaving: bool, on_click: impl Fn(&(), &mut wgpui::Window, &mut wgpui::App) + 'static) -> impl IntoElement {
-    let dim_hidden = Hsla { h: 0.62, s: 0.30, l: 0.03, a: 0.0 };
-    let dim_shown = Hsla { h: 0.62, s: 0.30, l: 0.03, a: 0.72 };
+fn scrim(
+    leaving: bool,
+    on_click: impl Fn(&(), &mut wgpui::Window, &mut wgpui::App) + 'static,
+) -> impl IntoElement {
+    let dim_hidden = Hsla {
+        h: 0.62,
+        s: 0.30,
+        l: 0.03,
+        a: 0.0,
+    };
+    let dim_shown = Hsla {
+        h: 0.62,
+        s: 0.30,
+        l: 0.03,
+        a: 0.72,
+    };
 
     div()
         .id("modal-scrim")
@@ -104,9 +124,12 @@ fn scrim(leaving: bool, on_click: impl Fn(&(), &mut wgpui::Window, &mut wgpui::A
         .inset_0()
         .bg(dim_shown)
         .cursor_pointer()
-        .on_mouse_down(wgpui::MouseButton::Left, move |_: &wgpui::MouseDownEvent, window, cx| {
-            on_click(&(), window, cx);
-        })
+        .on_mouse_down(
+            wgpui::MouseButton::Left,
+            move |_: &wgpui::MouseDownEvent, window, cx| {
+                on_click(&(), window, cx);
+            },
+        )
         .motion("modal-scrim-motion")
         .duration(220.ms())
         .curve(ease_out())
@@ -114,10 +137,7 @@ fn scrim(leaving: bool, on_click: impl Fn(&(), &mut wgpui::Window, &mut wgpui::A
         .exit_when(leaving, move |s| s.bg(dim_hidden))
 }
 
-fn dialog_card(
-    leaving: bool,
-    cx: &mut wgpui::Context<Story>,
-) -> impl IntoElement {
+fn dialog_card(leaving: bool, cx: &mut wgpui::Context<Story>) -> impl IntoElement {
     let on_cancel = cx.listener(|this: &mut Story, _, _, cx| {
         this.pages.modals.dialog_leaving = true;
         cx.notify();
@@ -128,7 +148,12 @@ fn dialog_card(
     });
 
     let shadow = wgpui::BoxShadow {
-        color: Hsla { h: 0.62, s: 0.5, l: 0.02, a: 0.6 },
+        color: Hsla {
+            h: 0.62,
+            s: 0.5,
+            l: 0.02,
+            a: 0.6,
+        },
         offset: point(px(0.), px(12.)),
         blur_radius: px(36.),
         spread_radius: px(0.),
@@ -150,8 +175,7 @@ fn dialog_card(
         // The overlay stays mounted at its collapsed pose while `leaving` is
         // true; reopening flips the condition back and everything tweens in.
         .on_exit_complete(|_, _, _| {})
-        .child(
-            div().flex().flex_col().gap_2().p_5().children(vec![
+        .child(div().flex().flex_col().gap_2().p_5().children(vec![
                 div()
                     .text_base()
                     .font_weight(wgpui::FontWeight::SEMIBOLD)
@@ -159,8 +183,7 @@ fn dialog_card(
                 div().text_sm().text_color(shared::MUTED).child(
                     "This removes every scene, shader and cache entry. There is no undo.",
                 ),
-            ]),
-        )
+            ]))
         .child(
             div()
                 .flex()
@@ -242,11 +265,11 @@ fn sheet(
                         .child("Export options"),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .children(["PNG", "WEBP", "KTX2"].into_iter().enumerate().map(
-                            |(i, fmt)| {
+                    div().flex().gap_2().children(
+                        ["PNG", "WEBP", "KTX2"]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, fmt)| {
                                 div()
                                     .id(("fmt-chip", i as u64))
                                     .px_3()
@@ -261,8 +284,8 @@ fn sheet(
                                     .while_hovered(|s| s.bg(shared::ACCENT_DIM))
                                     .while_pressed(|s| s.opacity(0.75))
                                     .child(fmt)
-                            },
-                        )),
+                            }),
+                    ),
                 )
                 .child(
                     div()

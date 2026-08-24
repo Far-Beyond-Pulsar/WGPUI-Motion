@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{
     AnyElement, Hsla, IntoElement, ParentElement, Styled, div, gradient_color_stop,
     linear_gradient, prelude::*, px,
@@ -37,12 +37,16 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     // shortest arc and angles interpolate linearly.
     let angle = (angle_steps % 8) * 45;
     let angle_f = angle as f32;
+    let stop_hue = if spin { "drifting" } else { "0.85" };
+    let stop_pos = if shift { "sweeping" } else { "1.00" };
 
+    // Tall stage: rotation and stop movement are only legible when the
+    // gradient has room to breathe.
     let bar = div()
         .id("grad-bar")
         .w_full()
-        .h(px(64.))
-        .rounded_lg()
+        .h(px(170.))
+        .rounded_xl()
         .overflow_hidden()
         .motion("grad-bar-motion")
         .transition(
@@ -53,7 +57,15 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         .bg(linear_gradient(
             angle_f,
             gradient_color_stop(shared::ACCENT, 0.),
-            gradient_color_stop(Hsla { h: 0.85, s: 0.72, l: 0.60, a: 1. }, 1.),
+            gradient_color_stop(
+                Hsla {
+                    h: 0.85,
+                    s: 0.85,
+                    l: 0.60,
+                    a: 1.,
+                },
+                1.,
+            ),
         ))
         .timeline(grad_timeline(spin, shift))
         .child(div());
@@ -68,14 +80,28 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(shared::chip("grad-spin", "spin stop[1] hue", spin, toggle_spin))
-                .child(shared::chip("grad-shift", "slide positions", shift, toggle_shift))
+                .child(shared::chip(
+                    "grad-spin",
+                    "spin stop[1] hue",
+                    spin,
+                    toggle_spin,
+                ))
+                .child(shared::chip(
+                    "grad-shift",
+                    "slide positions",
+                    shift,
+                    toggle_shift,
+                ))
                 .child(shared::chip("grad-angle", "rotate +45°", false, spin_angle))
                 .child(
                     div()
+                        .ml_auto()
                         .text_xs()
+                        .font_family("monospace")
                         .text_color(shared::MUTED)
-                        .child(format!("angle {angle}°")),
+                        .child(format!(
+                            "angle {angle:>3}°   stop[1].hue {stop_hue}   stop[1].pos {stop_pos}"
+                        )),
                 ),
         )
         .child(shared::code_block(&[
@@ -95,18 +121,19 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
 }
 
 /// One timeline slot, composed from whichever loops are active: stop[1]'s
-/// hue drifts on a 5 s loop while its position ping-pongs on a shorter one.
+/// hue sweeps most of the wheel while its position ping-pongs wide, so both
+/// effects are unmistakable on the tall stage.
 fn grad_timeline(spin: bool, shift: bool) -> Timeline {
     if !spin && !shift {
         // Instantly-done empty timeline: no output, no frames.
         return Timeline::new(Duration::from_millis(1));
     }
     let mut tl = if spin {
-        Timeline::new(Duration::from_secs(5))
+        Timeline::new(Duration::from_secs(4))
             .curve(linear())
             .looping()
     } else {
-        Timeline::new(Duration::from_millis(2400))
+        Timeline::new(Duration::from_millis(1800))
             .curve(sine_in_out())
             .alternate_looping()
     };
@@ -114,13 +141,14 @@ fn grad_timeline(spin: bool, shift: bool) -> Timeline {
     if spin {
         tl = tl
             .key(0.00, Params::new().stop_at(1, |s| s.hue(0.85)))
-            .key(0.33, Params::new().stop_at(1, |s| s.hue(0.65)))
-            .key(0.66, Params::new().stop_at(1, |s| s.hue(0.05)))
+            .key(0.25, Params::new().stop_at(1, |s| s.hue(0.60)))
+            .key(0.50, Params::new().stop_at(1, |s| s.hue(0.35)))
+            .key(0.75, Params::new().stop_at(1, |s| s.hue(0.05)))
             .key(1.00, Params::new().stop_at(1, |s| s.hue(0.85)));
     }
     if shift {
         let pos = |p: f32| Params::new().stop_at(1, move |s| s.position(p));
-        tl = tl.key(0.0, pos(1.)).key(1.0, pos(0.35));
+        tl = tl.key(0.0, pos(1.)).key(1.0, pos(0.10));
     }
     tl
 }

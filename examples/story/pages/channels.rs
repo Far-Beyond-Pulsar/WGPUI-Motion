@@ -1,7 +1,7 @@
 //! Per-channel timing: different property groups moving at different speeds,
 //! plus transition delays.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{AnyElement, Hsla, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
@@ -19,7 +19,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         cx.notify();
     });
 
-    let body = div().flex().flex_col().gap_4()
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap_4()
         .child(shared::section(
             "Split timing",
             "Hover — layout resolves in 140ms while the hue drift takes 900ms.",
@@ -32,39 +35,35 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(
-                    shared::chip("chan-arm", if armed { "disarm" } else { "arm" }, armed, toggle),
-                )
-                .child(
+                .child(shared::chip(
+                    "chan-arm",
+                    if armed { "disarm" } else { "arm" },
+                    armed,
+                    toggle,
+                ))
+                .child(div().flex().gap_2().children((0..4).map(|i| {
                     div()
-                        .flex()
-                        .gap_2()
-                        .children((0..4).map(|i| {
-                            div()
-                                .id(("delay-chip", i as u64))
-                                .w(px(72.))
-                                .py_2()
-                                .rounded_md()
-                                .bg(shared::SURFACE_HI)
-                                .text_xs()
-                                .text_center()
-                                .text_color(shared::MUTED)
-                                .motion(("delay-chip-motion", i as u64))
-                                // Delay applies on every retarget.
-                                .delay(presets::stagger(i, 120.ms()))
-                                .duration(240.ms())
-                                .curve(back_out())
-                                .variant_when(armed, |s| {
-                                    s.bg(shared::ACCENT)
-                                        .text_color(shared::BG)
-                                        .mt(px(-4.))
-                                })
-                                .variant_when(!armed, |s| {
-                                    s.bg(shared::SURFACE_HI).text_color(shared::MUTED)
-                                })
-                                .child(format!("+{}", i * 120))
-                        })),
-                ),
+                        .id(("delay-chip", i as u64))
+                        .w(px(72.))
+                        .py_2()
+                        .rounded_md()
+                        .bg(shared::SURFACE_HI)
+                        .text_xs()
+                        .text_center()
+                        .text_color(shared::MUTED)
+                        .motion(("delay-chip-motion", i as u64))
+                        // Delay applies on every retarget.
+                        .delay(presets::stagger(i, 120.ms()))
+                        .duration(240.ms())
+                        .curve(back_out())
+                        .variant_when(armed, |s| {
+                            s.bg(shared::ACCENT).text_color(shared::BG).mt(px(-4.))
+                        })
+                        .variant_when(!armed, |s| {
+                            s.bg(shared::SURFACE_HI).text_color(shared::MUTED)
+                        })
+                        .child(format!("+{}", i * 120))
+                }))),
         ));
 
     shared::section(

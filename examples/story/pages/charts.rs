@@ -1,6 +1,6 @@
 //! Animated analytics: springy bars, per-stop gradient hero, budget fill.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{
     AnyElement, Hsla, IntoElement, ParentElement, Styled, div, gradient_color_stop,
     linear_gradient, prelude::*, px, relative,
@@ -24,16 +24,17 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     let dataset = story.pages.charts.dataset;
     let data = DATA[dataset];
 
-    let switcher = div().flex().gap_2().children(
-        DATASETS.into_iter().enumerate().map(|(i, label)| {
+    let switcher = div()
+        .flex()
+        .gap_2()
+        .children(DATASETS.into_iter().enumerate().map(|(i, label)| {
             shared::chip(("chart-ds", i as u64), label, i == dataset, {
                 cx.listener(move |this: &mut Story, _, _, cx| {
                     this.pages.charts.dataset = i;
                     cx.notify();
                 })
             })
-        }),
-    );
+        }));
 
     // Whole-pixel heights + snap_px: edges never shimmer mid-spring.
     let bars = div()
@@ -60,7 +61,11 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .w_full()
                         .h(px(height))
                         .rounded_t_sm()
-                        .bg(if hot { shared::ACCENT } else { shared::SURFACE_HI })
+                        .bg(if hot {
+                            shared::ACCENT
+                        } else {
+                            shared::SURFACE_HI
+                        })
                         .overflow_hidden()
                         .motion(("chart-bar-motion", i as u64))
                         .snap_px()
@@ -69,7 +74,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                         .base(|s| s.opacity(1.))
                         .delay(presets::stagger(i, 35.ms()))
                         .timeline(presets::fade_in(300.ms()))
-                        .while_hovered(|s| s.bg(Hsla { h: 0.48, ..shared::ACCENT })),
+                        .while_hovered(|s| {
+                            s.bg(Hsla {
+                                h: 0.48,
+                                ..shared::ACCENT
+                            })
+                        }),
                 )
         }));
 
@@ -79,7 +89,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         .flex_col()
         .justify_center()
         .gap_2()
-        .child(div().text_xs().text_color(shared::MUTED).child("throughput"))
+        .child(
+            div()
+                .text_xs()
+                .text_color(shared::MUTED)
+                .child("throughput"),
+        )
         .child(
             div()
                 .id("hero-bar")
@@ -92,7 +107,15 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
                 .bg(linear_gradient(
                     90.,
                     gradient_color_stop(shared::ACCENT, 0.),
-                    gradient_color_stop(Hsla { h: 0.44, s: 0.72, l: 0.60, a: 1. }, 1.),
+                    gradient_color_stop(
+                        Hsla {
+                            h: 0.44,
+                            s: 0.72,
+                            l: 0.60,
+                            a: 1.,
+                        },
+                        1.,
+                    ),
                 ))
                 .timeline(
                     Timeline::new(Duration::from_secs(6))
@@ -153,6 +176,10 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
             .into_any_element(),
     ]);
 
-    shared::section("Charts", "Springy data changes; retarget mid-flight for momentum.", body)
-        .into_any_element()
+    shared::section(
+        "Charts",
+        "Springy data changes; retarget mid-flight for momentum.",
+        body,
+    )
+    .into_any_element()
 }

@@ -1,6 +1,6 @@
 //! The easing zoo: identical targets, different curves, launched together.
 
-use crate::{shared, Story};
+use crate::{Story, shared};
 use wgpui::{AnyElement, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use wgpui_motion::prelude::*;
 
@@ -36,8 +36,13 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
         .map(|(i, (name, curve))| curve_track(i, name, curve, launched));
 
     let body = div().flex().flex_col().gap_3().children(vec![
-        shared::chip("curves-launch", if launched { "reset" } else { "launch" }, launched, launch)
-            .into_any_element(),
+        shared::chip(
+            "curves-launch",
+            if launched { "reset" } else { "launch" },
+            launched,
+            launch,
+        )
+        .into_any_element(),
         div()
             .flex()
             .flex_col()
@@ -54,7 +59,12 @@ pub fn page(story: &mut Story, cx: &mut wgpui::Context<Story>) -> AnyElement {
     .into_any_element()
 }
 
-fn curve_track(index: usize, name: &'static str, curve: Easing, launched: bool) -> impl IntoElement {
+fn curve_track(
+    index: usize,
+    name: &'static str,
+    curve: Easing,
+    launched: bool,
+) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -80,11 +90,7 @@ fn curve_track(index: usize, name: &'static str, curve: Easing, launched: bool) 
                         .absolute()
                         .top(px(4.))
                         .left_0()
-                        .ml(if launched {
-                            px(TRACK_W - 26.)
-                        } else {
-                            px(0.)
-                        })
+                        .ml(if launched { px(TRACK_W - 26.) } else { px(0.) })
                         .w(px(14.))
                         .h(px(14.))
                         .rounded_full()
