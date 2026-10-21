@@ -1762,7 +1762,7 @@ dependencies = [
 [[package]]
 name = "gpui-ce"
 version = "1.0.0"
-source = "git+https://github.com/Far-Beyond-Pulsar/WGPUI?rev=afcb6bf3c73ed5a33077dc8544d7b6db9cb90619#afcb6bf3c73ed5a33077dc8544d7b6db9cb90619"
+source = "git+https://github.com/Far-Beyond-Pulsar/WGPUI?rev=5ab60ab69edf8d253cacff50371bf6cad81f058c#5ab60ab69edf8d253cacff50371bf6cad81f058c"
 dependencies = [
  "anyhow",
  "arboard",

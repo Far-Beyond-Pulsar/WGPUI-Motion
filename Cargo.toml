@@ -13,9 +13,10 @@ categories = ["gui", "rendering"]
 [dependencies]
 log = "0.4"
 web-time = "1"
-# Pinned to the motion-color-visibility branch: exposes Background/TextColor
-# internals for safe (transmute-free) color interpolation.
-wgpui = { package = "gpui-ce", git = "https://github.com/Far-Beyond-Pulsar/WGPUI", rev = "afcb6bf3c73ed5a33077dc8544d7b6db9cb90619" }
+# Pinned to a WGPUI revision that exposes Background/TextColor internals for
+# safe (transmute-free) color interpolation. Keep this aligned with consumers
+# so GPUI element and trait types are not duplicated across revisions.
+wgpui = { package = "gpui-ce", git = "https://github.com/Far-Beyond-Pulsar/WGPUI", rev = "5ab60ab69edf8d253cacff50371bf6cad81f058c" }
 
 [profile.dev]
 split-debuginfo = "unpacked"
