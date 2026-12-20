@@ -12,6 +12,7 @@ use crate::{
     effects::{Delay, Effect, Progress, Springy, TimelineEffect, Tween},
     gesture as gesture_store,
     params::Params,
+    ticker::Activity,
     transition::Transition,
     value::{Channel, Scalar, ValueMap},
 };
@@ -122,9 +123,8 @@ struct MotionState {
     /// The view that owns this element — the ticker notifies it to keep
     /// frames flowing.
     owner: Option<wgpui::EntityId>,
-    /// How many active slots this element currently has registered with the
-    /// global ticker.
-    registered: usize,
+    /// Held while this element is animating; keeps the ticker waking `owner`.
+    activity: Option<Activity>,
     /// Settle/exit completion lifecycle.
     watch: ExitWatch,
 }
@@ -143,7 +143,7 @@ impl MotionState {
             last_replay_cond: None,
             last_tick: now,
             owner: None,
-            registered: 0,
+            activity: None,
             watch: ExitWatch::default(),
         }
     }
@@ -637,6 +637,14 @@ where
                 apply_overlay(&mut target, overlay);
             }
 
+            // An element at rest is not redrawn, so the last two painted
+            // frames and `last_tick` may be arbitrarily old. Treat it as at
+            // rest now: no velocity to inherit, no elapsed time to replay.
+            let idle = !st.watch.was_animating && now - st.last_tick > MAX_FRAME_DELTA;
+            if idle {
+                st.previous_displayed_values = st.displayed_values.clone();
+            }
+
             // 2. Diff scalar targets and (re)spawn effects per channel.
             let target_values = decompose(&target, rem);
 
@@ -684,7 +692,11 @@ where
             }
 
             // 3. Advance every effect and compose output over the target.
-            let dt = (now - st.last_tick).min(MAX_FRAME_DELTA);
+            let dt = if idle {
+                Duration::ZERO
+            } else {
+                (now - st.last_tick).min(MAX_FRAME_DELTA)
+            };
             st.last_tick = now;
             st.frame_delta = dt;
             st.previous_displayed_values = st.displayed_values.clone();
@@ -789,15 +801,15 @@ where
                 window.request_animation_frame();
             }
 
-            // Keep the global ticker's view of how much this element is
-            // driving in sync.
-            let active_now = (!st.running.is_empty()
-                || st.playback.as_ref().is_some_and(|(_, active)| *active))
-                as usize;
-            if let Some(owner) = st.owner {
-                crate::ticker::register(owner, active_now as isize - st.registered as isize);
+            // Keep the ticker waking this view only while something is driven.
+            let active_now =
+                !st.running.is_empty() || st.playback.as_ref().is_some_and(|(_, active)| *active);
+            match st.owner {
+                Some(owner) if active_now => {
+                    st.activity.get_or_insert_with(|| Activity::new(owner));
+                }
+                _ => st.activity = None,
             }
-            st.registered = active_now;
 
             ((layout_id, element), st)
         })

@@ -25,3 +25,21 @@ codegen-units = 16
 
 [profile.dev.package."*"]
 opt-level = 1
+
+[features]
+# Headless-window tests (`cargo test --features test-support`). A feature rather
+# than a dev-dependency so examples are not built with the framework's test mode.
+test-support = ["wgpui/test-support"]
+
+# One test per binary: the motion ticker starts once per process.
+[[test]]
+name = "ticker_idle"
+required-features = ["test-support"]
+
+[[test]]
+name = "ticker_removal"
+required-features = ["test-support"]
+
+[[test]]
+name = "ticker_resume"
+required-features = ["test-support"]

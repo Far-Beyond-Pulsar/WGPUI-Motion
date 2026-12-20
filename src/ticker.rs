@@ -19,14 +19,26 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 const ACTIVE_FRAME_INTERVAL: Duration = Duration::from_millis(8);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(32);
 
-pub(crate) fn register(owner: EntityId, delta: isize) {
-    let mut owners = OWNERS.lock().unwrap();
-    if delta >= 0 {
-        *owners.entry(owner).or_insert(0) += delta as usize;
-    } else if let Some(count) = owners.get_mut(&owner) {
-        *count = count.saturating_sub(-delta as usize);
-        if *count == 0 {
-            owners.remove(&owner);
+/// One element's claim on its view while it animates. The view is notified
+/// every tick as long as any claim exists, so holding it in element state also
+/// releases it when the element is removed (or its window closes).
+pub(crate) struct Activity(EntityId);
+
+impl Activity {
+    pub(crate) fn new(owner: EntityId) -> Self {
+        *OWNERS.lock().unwrap().entry(owner).or_insert(0) += 1;
+        Self(owner)
+    }
+}
+
+impl Drop for Activity {
+    fn drop(&mut self) {
+        let mut owners = OWNERS.lock().unwrap();
+        if let Some(count) = owners.get_mut(&self.0) {
+            *count -= 1;
+            if *count == 0 {
+                owners.remove(&self.0);
+            }
         }
     }
 }
